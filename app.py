@@ -16,7 +16,7 @@ import streamlit as st
 # ─── Page configuration ───────────────────────────────────────────────────────
 st.set_page_config(
     page_title="Supply Chain Decision Intelligence",
-    page_icon="🔮",
+    page_icon="◆",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -24,69 +24,75 @@ st.set_page_config(
 # ─── Global CSS ───────────────────────────────────────────────────────────────
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 :root {
-  /* Brand */
-  --cognify-blue: #4F6BED;
-  --cognify-blue-light: #7B93F5;
-  --cognify-blue-dim: rgba(79, 107, 237, 0.15);
+  /* Brand accent — muted graphite teal, used sparingly */
+  --cognify-blue: #4F958F;
+  --cognify-blue-light: #86BDB6;
+  --cognify-blue-dim: rgba(79, 149, 143, 0.14);
 
-  /* Surfaces */
-  --surface-0: #0F1117;    /* page background */
-  --surface-1: #1A1D2E;    /* cards */
-  --surface-2: #222640;    /* elevated cards, modals */
-  --surface-3: #2A2F52;    /* hover states, selected */
+  /* Surfaces — deep neutral graphite, not blue-black */
+  --surface-0: #0A0A0C;    /* page background */
+  --surface-1: #131417;    /* cards */
+  --surface-2: #1A1C20;    /* elevated cards, modals */
+  --surface-3: #232529;    /* hover states, selected */
 
-  /* Semantic Status */
-  --red-alert:   #FF4D6A;  /* stockout risk, critical */
-  --red-dim:     rgba(255, 77, 106, 0.12);
-  --amber-warn:  #FFB547;  /* medium risk, warning */
-  --amber-dim:   rgba(255, 181, 71, 0.12);
-  --green-safe:  #2DD4A7;  /* healthy stock, safe */
-  --green-dim:   rgba(45, 212, 167, 0.12);
+  /* Semantic Status — desaturated, no LED brightness */
+  --red-alert:   #C4645C;  /* stockout risk, critical */
+  --red-dim:     rgba(196, 100, 92, 0.13);
+  --amber-warn:  #C99A52;  /* medium risk, warning */
+  --amber-dim:   rgba(201, 154, 82, 0.13);
+  --green-safe:  #5FA888;  /* healthy stock, safe */
+  --green-dim:   rgba(95, 168, 136, 0.13);
 
   /* Text hierarchy */
-  --text-primary:   #E8EAF0;
-  --text-secondary: #9CA3C4;
-  --text-muted:     #5C6180;
+  --text-primary:   #EBECEE;
+  --text-secondary: #999CA6;
+  --text-muted:     #64666F;
 
   /* Borders */
-  --border:        rgba(255,255,255,0.07);
-  --border-strong: rgba(255,255,255,0.14);
-  --border-accent: rgba(79, 107, 237, 0.4);
+  --border:        rgba(255,255,255,0.06);
+  --border-strong: rgba(255,255,255,0.13);
+  --border-accent: rgba(79, 149, 143, 0.35);
 }
 
 html, body, [class*="css"] {
   font-family: 'Inter', sans-serif !important;
+  font-feature-settings: "cv11", "ss01";
+}
+
+* {
+  scrollbar-color: var(--surface-3) transparent;
 }
 
 /* Page title — used once per page */
 .cog-title {
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 600;
   color: var(--text-primary);
-  letter-spacing: -0.5px;
+  letter-spacing: -0.3px;
   line-height: 1.2;
   margin-bottom: 4px;
 }
 
 /* Section header */
 .cog-section {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 1.2px;
+  letter-spacing: 1.4px;
   margin: 28px 0 12px 0;
 }
 
 /* KPI number — the big hero stat */
 .cog-kpi-value {
-  font-size: 36px;
+  font-size: 32px;
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1;
+  letter-spacing: -0.3px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -95,16 +101,16 @@ html, body, [class*="css"] {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 /* Delta — positive/negative change indicator */
-.cog-delta-up   { color: var(--green-safe); font-size: 13px; margin-top: 6px; font-weight: 500; }
-.cog-delta-down { color: var(--red-alert);  font-size: 13px; margin-top: 6px; font-weight: 500; }
+.cog-delta-up   { color: var(--green-safe); font-size: 12.5px; margin-top: 8px; font-weight: 500; }
+.cog-delta-down { color: var(--red-alert);  font-size: 12.5px; margin-top: 8px; font-weight: 500; }
 
 /* Monospace for numbers in tables */
 .cog-mono {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'IBM Plex Mono', monospace;
   font-size: 13px;
 }
 
@@ -112,8 +118,8 @@ html, body, [class*="css"] {
 .cog-insight {
   font-size: 14px;
   color: var(--text-secondary);
-  line-height: 1.6;
-  border-left: 3px solid var(--cognify-blue);
+  line-height: 1.65;
+  border-left: 2px solid var(--cognify-blue);
   padding-left: 14px;
   margin: 12px 0;
 }
@@ -143,26 +149,35 @@ html, body, [class*="css"] {
   margin-top: 2px;
 }
 
-/* Radio buttons in sidebar (nav) acting as cog-nav-item */
+/* Radio buttons repurposed as top nav — underline tab style, no LED pill */
+div[role="radiogroup"] {
+  gap: 4px !important;
+  border-bottom: 1px solid var(--border);
+}
 div[role="radiogroup"] label {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
-  padding: 10px 20px !important;
-  border-radius: 8px !important;
-  margin: 2px 8px !important;
-  font-size: 14px !important;
-  color: var(--text-secondary) !important;
+  gap: 8px !important;
+  padding: 9px 16px 11px 16px !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--text-muted) !important;
   cursor: pointer !important;
-  transition: all 0.15s !important;
+  border-bottom: 2px solid transparent !important;
+  transition: color 0.15s ease, border-color 0.15s ease !important;
 }
 div[role="radiogroup"] label:hover {
-  background: var(--cognify-blue-dim) !important;
-  color: var(--cognify-blue-light) !important;
+  color: var(--text-primary) !important;
 }
 div[role="radiogroup"] label[data-checked="true"] {
-  background: var(--cognify-blue-dim) !important;
-  color: var(--cognify-blue-light) !important;
+  color: var(--text-primary) !important;
+  border-bottom: 2px solid var(--cognify-blue) !important;
+}
+/* Hide the native radio dot — the underline carries the selected state */
+div[role="radiogroup"] label > div:first-child {
+  display: none !important;
 }
 
 /* Status pill at bottom of sidebar */
@@ -196,27 +211,126 @@ div[role="radiogroup"] label[data-checked="true"] {
   overflow: hidden !important;
 }
 
-/* Streamlit selectbox / input dark styling */
-[data-testid="stSelectbox"] > div > div {
-  background: var(--surface-2) !important;
-  border-color: var(--border-strong) !important;
+/* Streamlit selectbox / multiselect / number & text input / date input surfaces */
+[data-testid="stSelectbox"] > div > div,
+[data-testid="stMultiSelect"] > div > div,
+[data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input,
+[data-testid="stDateInput"] input {
+  background: var(--surface-1) !important;
+  border-color: var(--border) !important;
   border-radius: 8px !important;
+  color: var(--text-primary) !important;
+}
+[data-testid="stSelectbox"] > div > div:focus-within,
+[data-testid="stMultiSelect"] > div > div:focus-within,
+[data-testid="stTextInput"]:focus-within input,
+[data-baseweb="select"]:focus-within {
+  border-color: var(--cognify-blue) !important;
+  box-shadow: 0 0 0 1px var(--cognify-blue-dim) !important;
+}
+label[data-testid="stWidgetLabel"] p {
+  color: var(--text-secondary) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
 }
 
-/* Buttons */
-.stButton > button {
+/* Sliders — thin track, restrained accent, no glow */
+[data-testid="stSlider"] div[role="slider"] {
+  background-color: var(--cognify-blue) !important;
+  box-shadow: none !important;
+  border: 2px solid var(--surface-0) !important;
+}
+[data-testid="stSlider"] > div > div > div > div {
   background: var(--cognify-blue) !important;
-  color: white !important;
-  border: none !important;
+}
+[data-testid="stTickBar"] { display: none !important; }
+
+/* Toggle switch — muted accent, not bright green */
+[data-testid="stCheckbox"] label[data-baseweb="checkbox"] div:first-child,
+div[data-testid="stWidgetLabel"] + div [role="switch"] { transition: background 0.15s ease !important; }
+div[data-baseweb="toggle"] { transition: background 0.15s ease !important; }
+div[aria-checked="true"][role="switch"],
+div[data-baseweb="toggle"][aria-checked="true"] {
+  background: var(--cognify-blue) !important;
+}
+
+/* Tabs — clean underline style, no filled pill bar */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+  gap: 4px !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+[data-testid="stTabs"] button[role="tab"] {
+  height: auto !important;
+  padding: 8px 16px 12px 16px !important;
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  border-bottom: 2px solid transparent !important;
+}
+[data-testid="stTabs"] button[role="tab"]:hover {
+  color: var(--text-primary) !important;
+  background: transparent !important;
+}
+[data-testid="stTabs"] button[aria-selected="true"] {
+  color: var(--text-primary) !important;
+  border-bottom: 2px solid var(--cognify-blue) !important;
+}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"] { display: none !important; }
+[data-testid="stTabs"] [data-baseweb="tab-border"] { background: transparent !important; }
+
+/* Expander — flat surface, quiet hover */
+[data-testid="stExpander"] {
+  background: var(--surface-1) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+}
+[data-testid="stExpander"] summary {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--text-secondary) !important;
+}
+
+/* Alerts (st.success / st.warning / st.info / st.error) — desaturated, flat */
+[data-testid="stAlertContentSuccess"], div[data-baseweb="notification"]:has([data-testid="stAlertContentSuccess"]) {
+  background: var(--green-dim) !important; color: var(--text-primary) !important;
+}
+[data-testid="stAlertContentInfo"] { background: var(--cognify-blue-dim) !important; color: var(--text-primary) !important; }
+[data-testid="stAlertContentWarning"] { background: var(--amber-dim) !important; color: var(--text-primary) !important; }
+[data-testid="stAlertContentError"] { background: var(--red-dim) !important; color: var(--text-primary) !important; }
+[data-testid^="stAlertContent"] { border-radius: 10px !important; border: 1px solid var(--border) !important; }
+
+/* Buttons — quiet bordered default; filled accent reserved for primary actions */
+.stButton > button, .stDownloadButton > button {
+  background: var(--surface-1) !important;
+  color: var(--text-secondary) !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 8px !important;
   font-weight: 500 !important;
-  padding: 10px 20px !important;
-  font-size: 14px !important;
+  padding: 9px 18px !important;
+  font-size: 13.5px !important;
   transition: all 0.15s !important;
+  box-shadow: none !important;
 }
-.stButton > button:hover {
+.stButton > button:hover, .stDownloadButton > button:hover {
+  color: var(--text-primary) !important;
+  border-color: var(--text-muted) !important;
+  background: var(--surface-2) !important;
+  transform: none !important;
+}
+.stButton > button[kind="primary"],
+.stDownloadButton > button[kind="primary"],
+[data-testid="stBaseButton-primary"] {
+  background: var(--cognify-blue) !important;
+  color: var(--surface-0) !important;
+  border: 1px solid var(--cognify-blue) !important;
+  font-weight: 600 !important;
+}
+.stButton > button[kind="primary"]:hover,
+[data-testid="stBaseButton-primary"]:hover {
   background: var(--cognify-blue-light) !important;
-  transform: translateY(-1px);
+  border-color: var(--cognify-blue-light) !important;
 }
 
 /* ── Hide Streamlit branding ── */
@@ -233,10 +347,10 @@ header[data-testid="stHeader"] { display: none !important; }
 
 # ─── Sidebar Navigation ───────────────────────────────────────────────────────
 PAGES = {
-    "🏢 Executive Overview":     "p1_executive_overview",
-    "🔴 Risk & Operations":     "p2_risk_operations",
-    "⚙️ Scenario Simulator":     "p3_scenario_simulator",
-    "🧠 Technical Engine":       "p4_technical_engine",
+    "Executive Overview": "p1_executive_overview",
+    "Risk & Operations":  "p2_risk_operations",
+    "Scenario Simulator": "p3_scenario_simulator",
+    "Technical Engine":   "p4_technical_engine",
 }
 
 # Initialize session state for demo and navigation
@@ -293,7 +407,7 @@ st.session_state["demo_toggle_widget"] = st.session_state["demo_active"]
 col_logo, col_nav, col_demo = st.columns([1.5, 3.5, 1.2])
 
 with col_logo:
-    if st.button("⬡ CognifyAI", key="logo_toggle", use_container_width=True):
+    if st.button("COGNIFY", key="logo_toggle", use_container_width=True):
         st.session_state["show_nav"] = not st.session_state["show_nav"]
         st.rerun()
 
@@ -311,7 +425,7 @@ if st.session_state["show_nav"]:
 with col_demo:
     # Render the Demo Mode toggle switch on the right side of the navbar
     st.toggle(
-        "🚀 Demo Mode",
+        "Guided demo",
         key="demo_toggle_widget",
         on_change=on_demo_toggle
     )
@@ -326,26 +440,27 @@ if st.session_state["demo_active"]:
     current_step = st.session_state["demo_step"]
     
     demo_tips = [
-        "**Executive View:** Understand our business impact. We show a 15.6% cost reduction and an 8.9% increase in service levels.",
-        "**Risk & Operations:** See the core Decision tool. We isolate High-Risk SKUs and offer one-click automated ordering workflows.",
-        "**Scenario Simulator:** Drag sliders (Holding cost, Volatility) to see how safety stock requirements dynamically adapt to costs.",
-        "**Technical Engine:** For technical judges. Inspect our Tweedie XGBoost residuals, conformal coverage, and feature gains."
+        "<b>Executive View:</b> Understand our business impact. We show a 15.6% cost reduction and an 8.9% increase in service levels.",
+        "<b>Risk &amp; Operations:</b> See the core Decision tool. We isolate High-Risk SKUs and offer one-click automated ordering workflows.",
+        "<b>Scenario Simulator:</b> Drag sliders (Holding cost, Volatility) to see how safety stock requirements dynamically adapt to costs.",
+        "<b>Technical Engine:</b> For technical judges. Inspect our Tweedie XGBoost residuals, conformal coverage, and feature gains."
     ]
     
     col_banner, col_btn = st.columns([4, 1])
     with col_banner:
         st.markdown(
-            f"""<div style="background:linear-gradient(135deg,#312e81,#1e1b4b);
-            border-left:4px solid #818cf8;border-radius:6px;padding:12px 16px;color:#e2e8f0;font-size:0.9rem">
-            <b>🚀 DEMO STEP {current_step+1} OF 4:</b> {demo_tips[current_step]}
+            f"""<div style="background:var(--surface-1);border:1px solid var(--border);
+            border-left:2px solid var(--cognify-blue);border-radius:8px;padding:12px 16px;
+            color:var(--text-secondary);font-size:0.9rem;line-height:1.5">
+            <span style="color:var(--cognify-blue-light);font-weight:600">Guided demo — step {current_step+1} of 4.</span> {demo_tips[current_step]}
             </div>""",
             unsafe_allow_html=True,
         )
     with col_btn:
         if current_step < len(steps) - 1:
-            st.button("Next Step ➡️", use_container_width=True, on_click=on_next_step)
+            st.button("Next step", use_container_width=True, on_click=on_next_step, icon=":material/arrow_forward:")
         else:
-            st.button("Finish Demo 🔁", use_container_width=True, on_click=on_finish_demo)
+            st.button("Restart demo", use_container_width=True, on_click=on_finish_demo, icon=":material/restart_alt:")
 
 selected = st.session_state["selected_page"]
 module_name = PAGES[selected]

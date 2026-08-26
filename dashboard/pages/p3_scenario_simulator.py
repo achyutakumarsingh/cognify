@@ -77,30 +77,30 @@ def render():
   gap: 16px;
   margin-bottom: 28px;
 ">
-  <div style="background:var(--red-dim);border:1px solid rgba(255,77,106,0.25);
-    border-radius:12px;padding:20px 24px">
-    <div style="font-size:32px;font-weight:600;color:#FF4D6A">
+  <div style="background:var(--red-dim);border:1px solid var(--border);
+    border-radius:10px;padding:20px 24px">
+    <div style="font-size:30px;font-weight:600;color:var(--red-alert);letter-spacing:-0.3px">
       {p_stockout:.1%}
     </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:4px">
+    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
       Probability of stockout<br>under current parameters
     </div>
   </div>
-  <div style="background:var(--amber-dim);border:1px solid rgba(255,181,71,0.25);
-    border-radius:12px;padding:20px 24px">
-    <div style="font-size:32px;font-weight:600;color:#FFB547">
+  <div style="background:var(--amber-dim);border:1px solid var(--border);
+    border-radius:10px;padding:20px 24px">
+    <div style="font-size:30px;font-weight:600;color:var(--amber-warn);letter-spacing:-0.3px">
       ${kpis['Net Savings']/1000:,.1f}k
     </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:4px">
+    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
       Projected net savings<br>vs baseline
     </div>
   </div>
-  <div style="background:var(--green-dim);border:1px solid rgba(45,212,167,0.25);
-    border-radius:12px;padding:20px 24px">
-    <div style="font-size:32px;font-weight:600;color:#2DD4A7">
+  <div style="background:var(--green-dim);border:1px solid var(--border);
+    border-radius:10px;padding:20px 24px">
+    <div style="font-size:30px;font-weight:600;color:var(--green-safe);letter-spacing:-0.3px">
       {kpis['Proposed SL']:.1f}%
     </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:4px">
+    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
       Simulated service level<br>with risk-aware policy
     </div>
   </div>
@@ -115,17 +115,17 @@ def render():
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=(h_range * 100).tolist(), y=savings_curve,
-        mode="lines+markers", line=dict(color="#4F6BED", width=2.5),
-        fill='tozeroy', fillcolor='rgba(79,107,237,0.1)'
+        mode="lines+markers", line=dict(color="#4F958F", width=2.5),
+        fill='tozeroy', fillcolor='rgba(79,149,143,0.1)'
     ))
-    fig.add_hline(y=0, line_dash="dash", line_color="#FF4D6A", annotation_text="Break-even")
+    fig.add_hline(y=0, line_dash="dash", line_color="#C4645C", annotation_text="Break-even")
     fig = apply_cognify_theme(fig, "Net Savings vs Holding Cost Rate")
     fig.update_layout(height=320, xaxis_title="Holding Cost Rate (%)", yaxis_title="Net Savings ($)")
     st.plotly_chart(fig, use_container_width=True)
 
     st.markdown(insight_box(
         f"In most simulated demand scenarios, the risk-aware policy is sufficient. "
-        f"In scenarios where stockouts do occur, you face a potential shortfall averaging <strong style='color:#FF4D6A'>${avg_shortfall:,.0f}</strong>. "
-        f"Deploying the intelligent policy at these parameters generates <strong style='color:#2DD4A7'>${kpis['Net Savings']:,.0f}</strong> in savings.",
-        icon="🎲"
+        f"In scenarios where stockouts do occur, you face a potential shortfall averaging <strong style='color:var(--red-alert)'>${avg_shortfall:,.0f}</strong>. "
+        f"Deploying the intelligent policy at these parameters generates <strong style='color:var(--green-safe)'>${kpis['Net Savings']:,.0f}</strong> in savings.",
+        icon="dice"
     ), unsafe_allow_html=True)

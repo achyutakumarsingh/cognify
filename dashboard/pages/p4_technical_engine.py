@@ -7,7 +7,7 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
-from dashboard.components.ui import section_header, insight_box, kpi_card, apply_cognify_theme
+from dashboard.components.ui import section_header, insight_box, kpi_card, apply_cognify_theme, icon
 from dashboard.data_loader import (load_business_data, load_stage3_evaluation, load_feature_importance,
                                    load_conformal_predictions, load_quantile_predictions,
                                    load_calibration_report, load_segment_analysis)
@@ -19,10 +19,10 @@ def render():
 
     # Tabs for different technical areas
     t1, t2, t3, t4 = st.tabs([
-        "📈 Point Forecast & Residuals",
-        "🎯 Uncertainty Bounds",
-        "📐 Calibration & Reliability",
-        "🧬 Feature Importance"
+        "Point Forecast & Residuals",
+        "Uncertainty Bounds",
+        "Calibration & Reliability",
+        "Feature Importance"
     ])
 
     df = load_business_data()
@@ -36,16 +36,16 @@ def render():
         stores = sorted(df["store_id"].unique())
         st.markdown('<div style="margin-bottom:16px">', unsafe_allow_html=True)
         col_f1, col_f2 = st.columns(2)
-        store_sel = col_f1.selectbox("📍 Store Location", stores, key="te_store_t1")
+        store_sel = col_f1.selectbox("Store location", stores, key="te_store_t1")
         items_in_store = sorted(df[df["store_id"] == store_sel]["item_id"].unique())
-        item_sel = col_f2.selectbox("📦 Product Select", items_in_store, key="te_item_t1")
+        item_sel = col_f2.selectbox("Product", items_in_store, key="te_item_t1")
         st.markdown('</div>', unsafe_allow_html=True)
 
         mask = (df["store_id"] == store_sel) & (df["item_id"] == item_sel)
         dff = df[mask].reset_index(drop=True)
 
         if dff.empty:
-            st.warning("No data found.")
+            st.warning("No data found.", icon=":material/search_off:")
         else:
             # Mini-stats above chart
             c1, c2, c3 = st.columns(3)
@@ -62,9 +62,9 @@ def render():
             x = list(range(len(dff)))
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=x, y=dff["actual"].tolist(), mode="lines+markers",
-                                     name="Actual Demand", line=dict(color="#818cf8", width=2)))
+                                     name="Actual Demand", line=dict(color="#EBECEE", width=1.5), marker=dict(size=4)))
             fig.add_trace(go.Scatter(x=x, y=dff["point"].tolist(), mode="lines",
-                                     name="XGBoost Forecast", line=dict(color="#fbbf24", width=2, dash="dot")))
+                                     name="XGBoost Forecast", line=dict(color="#4F958F", width=2, dash="dot")))
             fig = apply_cognify_theme(fig, f"Actual Demand vs Tweedie XGBoost Forecast — {item_sel}")
             fig.update_layout(height=320)
             st.plotly_chart(fig, use_container_width=True)
@@ -76,15 +76,15 @@ def render():
             with col_l:
                 fig_r = go.Figure()
                 fig_r.add_trace(go.Scatter(x=x, y=residuals.tolist(), mode="lines+markers",
-                                         line=dict(color="#FF4D6A", width=2), marker=dict(size=4),
+                                         line=dict(color="#C4645C", width=2), marker=dict(size=4),
                                          name="Residual"))
-                fig_r.add_hline(y=0, line_dash="dash", line_color="#9CA3C4")
+                fig_r.add_hline(y=0, line_dash="dash", line_color="#64666F")
                 fig_r = apply_cognify_theme(fig_r, "Residuals Over Time")
                 fig_r.update_layout(height=240)
                 st.plotly_chart(fig_r, use_container_width=True)
             with col_r:
                 fig_hist = go.Figure()
-                fig_hist.add_trace(go.Histogram(x=residuals.tolist(), nbinsx=20, marker_color="#4F6BED", opacity=0.8))
+                fig_hist.add_trace(go.Histogram(x=residuals.tolist(), nbinsx=20, marker_color="#4F958F", opacity=0.85))
                 fig_hist = apply_cognify_theme(fig_hist, "Residual Distribution")
                 fig_hist.update_layout(height=240)
                 st.plotly_chart(fig_hist, use_container_width=True)
@@ -98,9 +98,9 @@ def render():
 
         stores_t2 = sorted(df_conf["store_id"].unique())
         col_c1, col_c2 = st.columns(2)
-        store_sel_t2 = col_c1.selectbox("📍 Store Location", stores_t2, key="te_store_t2")
+        store_sel_t2 = col_c1.selectbox("Store location", stores_t2, key="te_store_t2")
         items_t2 = sorted(df_conf[df_conf["store_id"] == store_sel_t2]["item_id"].unique())
-        item_sel_t2 = col_c2.selectbox("📦 Product Select", items_t2, key="te_item_t2")
+        item_sel_t2 = col_c2.selectbox("Product", items_t2, key="te_item_t2")
 
         mask_c = (df_conf["store_id"] == store_sel_t2) & (df_conf["item_id"] == item_sel_t2)
         mask_q = (df_quant["store_id"] == store_sel_t2) & (df_quant["item_id"] == item_sel_t2)
@@ -128,22 +128,23 @@ def render():
                 st.markdown(f"""
 <div style="
   background: var(--red-dim);
-  border: 1px solid rgba(255,77,106,0.3);
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--red-alert);
+  border-radius: 8px;
   padding: 16px 20px;
   margin-bottom: 20px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px;
 ">
-  <span style="font-size:24px">⚠️</span>
+  <span style="flex-shrink:0;margin-top:2px;color:var(--red-alert)">{icon("warning", size=20)}</span>
   <div>
-    <div style="font-weight:600;color:#FF4D6A;font-size:14px">
+    <div style="font-weight:600;color:var(--red-alert);font-size:14px">
       Projected stockout risk detected
     </div>
     <div style="color:var(--text-secondary);font-size:13px;margin-top:3px">
-      At current demand trajectory and upper uncertainty bound, stock may deplete. 
-      Recommended action: <strong style="color:#E8EAF0">Review safety stock immediately.</strong>
+      At current demand trajectory and upper uncertainty bound, stock may deplete.
+      Recommended action: <strong style="color:var(--text-primary)">Review safety stock immediately.</strong>
     </div>
   </div>
 </div>
@@ -152,23 +153,23 @@ def render():
             fig_ci = go.Figure()
             x_val = list(range(len(dfc)))
             fig_ci.add_trace(go.Scatter(x=x_val, y=dfc["actual"].tolist(), mode="lines",
-                                        name="Actuals", line=dict(color="#E8EAF0", width=1.5)))
+                                        name="Actuals", line=dict(color="#EBECEE", width=1.5)))
             fig_ci.add_trace(go.Scatter(x=x_val, y=dfc["point"].tolist(), mode="lines",
-                                        name="Forecast", line=dict(color="#4F6BED", width=2.5, dash="solid")))
-            
+                                        name="Forecast", line=dict(color="#4F958F", width=2.5, dash="solid")))
+
             fig_ci.add_trace(go.Scatter(x=x_val, y=upper_conf, mode="lines",
-                                        name=f"{confidence}% Upper", line=dict(color="rgba(79,107,237,0.0)", width=0)))
+                                        name=f"{confidence}% Upper", line=dict(color="rgba(79,149,143,0.0)", width=0)))
             fig_ci.add_trace(go.Scatter(x=x_val, y=lower_conf, mode="lines",
-                                        fill="tonexty", fillcolor="rgba(79,107,237,0.12)",
-                                        name=f"{confidence}% Interval", line=dict(color="rgba(79,107,237,0.3)", width=0.5)))
-            
+                                        fill="tonexty", fillcolor="rgba(79,149,143,0.12)",
+                                        name=f"{confidence}% Interval", line=dict(color="rgba(79,149,143,0.3)", width=0.5)))
+
             # Add reference lines
             reorder_point = dfc["actual"].mean() * 0.5
             safety_stock = sum(upper_conf)/len(upper_conf)
-            
-            fig_ci.add_hline(y=reorder_point, line_dash="dash", line_color="#FFB547", annotation_text="Reorder point", annotation_position="right", annotation_font_color="#FFB547")
-            fig_ci.add_hline(y=safety_stock, line_dash="dot", line_color="#FF4D6A", annotation_text="Safety stock target", annotation_position="right", annotation_font_color="#FF4D6A")
-            fig_ci.add_hline(y=current_stock, line_color="#2DD4A7", line_width=1.5, annotation_text=f"Current stock proxy", annotation_position="left", annotation_font_color="#2DD4A7")
+
+            fig_ci.add_hline(y=reorder_point, line_dash="dash", line_color="#C99A52", annotation_text="Reorder point", annotation_position="right", annotation_font_color="#C99A52")
+            fig_ci.add_hline(y=safety_stock, line_dash="dot", line_color="#C4645C", annotation_text="Safety stock target", annotation_position="right", annotation_font_color="#C4645C")
+            fig_ci.add_hline(y=current_stock, line_color="#5FA888", line_width=1.5, annotation_text=f"Current stock proxy", annotation_position="left", annotation_font_color="#5FA888")
 
             fig_ci = apply_cognify_theme(fig_ci, "Demand Forecast with Conformal Prediction Intervals")
             fig_ci.update_layout(height=400)
@@ -186,8 +187,8 @@ def render():
             
             comp_table = {
                 "Metric": ["Target Coverage", "Empirical Coverage", "Avg Interval Width", "Dynamic Resizing", "Mathematical Guarantee"],
-                "Split Conformal": ["90%", f"{conf_row.get('empirical_coverage', 0)*100:.1f}%", f"{conf_row.get('avg_interval_width', 0):.2f}", "✅ Yes", "✅ Yes"],
-                "Quantile Regression": ["90%", f"{qr_row.get('empirical_coverage', 0)*100:.1f}%", f"{qr_row.get('avg_interval_width', 0):.2f}", "❌ No", "❌ No"],
+                "Split Conformal": ["90%", f"{conf_row.get('empirical_coverage', 0)*100:.1f}%", f"{conf_row.get('avg_interval_width', 0):.2f}", "Yes", "Yes"],
+                "Quantile Regression": ["90%", f"{qr_row.get('empirical_coverage', 0)*100:.1f}%", f"{qr_row.get('avg_interval_width', 0):.2f}", "No", "No"],
             }
             st.dataframe(pd.DataFrame(comp_table), use_container_width=True, hide_index=True)
 
@@ -238,7 +239,7 @@ def render():
             bad_target = [0, 0.2, 0.4, 0.6, 0.8, 0.95]
             
             fig_bad.add_trace(go.Scatter(x=bad_target, y=bad_empirical, mode="lines+markers",
-                                          name="Standard AI", line=dict(color="#FF4D6A", width=3)))
+                                          name="Standard AI", line=dict(color="#C4645C", width=3)))
             fig_bad = apply_cognify_theme(fig_bad, "Standard AI Calibration")
             fig_bad.update_layout(xaxis_title="Claimed confidence level", yaxis_title="Actual accuracy", height=320)
             st.plotly_chart(fig_bad, use_container_width=True)
@@ -248,7 +249,7 @@ def render():
             fig_good = go.Figure()
             fig_good.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(color="rgba(255,255,255,0.2)", dash="dash", width=1))
             fig_good.add_trace(go.Scatter(x=target_covs, y=empirical_covs, mode="lines+markers",
-                                          name="Conformal Prediction", line=dict(color="#2DD4A7", width=3),
+                                          name="Conformal Prediction", line=dict(color="#5FA888", width=3),
                                           marker=dict(size=10)))
             fig_good = apply_cognify_theme(fig_good, "CognifyAI Calibration")
             fig_good.update_layout(xaxis_title="Claimed confidence level", yaxis_title="Actual accuracy", height=320)
@@ -268,10 +269,10 @@ def render():
                 st.markdown(f"**{method_name} Coverage**")
                 fig_s = go.Figure(go.Bar(
                     x=dff_seg["Segment_Name"].tolist(), y=dff_seg["Coverage %"].tolist(),
-                    marker_color="#4F6BED", text=dff_seg["Coverage %"].apply(lambda v: f"{v:.1f}%").tolist(),
+                    marker_color="#4F958F", text=dff_seg["Coverage %"].apply(lambda v: f"{v:.1f}%").tolist(),
                     textposition="outside"
                 ))
-                fig_s.add_hline(y=90, line_dash="dash", line_color="#FF4D6A")
+                fig_s.add_hline(y=90, line_dash="dash", line_color="#C4645C")
                 fig_s = apply_cognify_theme(fig_s)
                 fig_s.update_layout(height=260, yaxis=dict(range=[0, 110]))
                 st.plotly_chart(fig_s, use_container_width=True)
@@ -284,16 +285,15 @@ def render():
             top_fi = fi.nlargest(15, "gain")
             fig_fi = go.Figure(go.Bar(
                 x=top_fi["gain"].tolist(), y=top_fi["feature"].tolist(),
-                orientation="h", marker_color="#4F6BED"
+                orientation="h", marker_color="#4F958F"
             ))
             fig_fi = apply_cognify_theme(fig_fi, "Top 15 Features by Gain")
             fig_fi.update_layout(height=420)
             st.plotly_chart(fig_fi, use_container_width=True)
-            
+
             st.markdown(insight_box(
                 "Feature importances are derived globally from the Tweedie XGBoost point forecaster. "
-                "Lagged features (rolling means) and holiday markers dominate prediction weights.",
-                "info"
+                "Lagged features (rolling means) and holiday markers dominate prediction weights."
             ), unsafe_allow_html=True)
         except Exception:
-            st.info("Feature importance data not found.")
+            st.info("Feature importance data not found.", icon=":material/info:")

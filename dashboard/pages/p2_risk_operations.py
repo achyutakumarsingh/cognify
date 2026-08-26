@@ -42,7 +42,7 @@ def render():
     clf  = load_classification_report()
 
     # Create two tabs
-    tab1, tab2 = st.tabs(["⚠️ Risk Triage & Action Center", "🔍 Single Product Analysis"])
+    tab1, tab2 = st.tabs(["Risk Triage & Action Center", "Single Product Analysis"])
 
     # ─── TAB 1: Risk Triage & Action Center ───────────────────────────────────
     with tab1:
@@ -51,11 +51,11 @@ def render():
         # Filters
         col_f1, col_f2, col_f3 = st.columns(3)
         store_opts = ["All"] + sorted(df["store_id"].unique())
-        store_sel  = col_f1.selectbox("📍 Store Location", store_opts, key="ro_store")
+        store_sel  = col_f1.selectbox("Store location", store_opts, key="ro_store")
         cat_opts   = ["All"] + sorted(df["cat_id"].unique())
-        cat_sel    = col_f2.selectbox("📂 Category", cat_opts, key="ro_cat")
+        cat_sel    = col_f2.selectbox("Category", cat_opts, key="ro_cat")
         level_opts = ["All", "High", "Medium", "Low"]
-        level_sel  = col_f3.selectbox("⚠️ Risk Level", level_opts, key="ro_level")
+        level_sel  = col_f3.selectbox("Risk level", level_opts, key="ro_level")
 
         sort_by = st.selectbox("Sort Table By", ["Highest Financial Exposure", "Highest Risk Score"])
 
@@ -74,18 +74,18 @@ def render():
             dff = dff.sort_values("Risk_Score", ascending=False)
 
         # Bulk actions
-        st.markdown("##### ⚡ Actions")
+        st.markdown("##### Actions")
         col_b1, col_b2, col_b3 = st.columns(3)
-        if col_b1.button("✅ Approve All High-Risk Buffers (Demo)", use_container_width=True):
-            st.toast("⚡ [DEMO] Pushed buffer modifications to ERP successfully!")
-            st.success("Successfully synchronized inventory targets.")
-        
+        if col_b1.button("Approve all high-risk buffers (Demo)", use_container_width=True, type="primary", icon=":material/check:"):
+            st.toast("Pushed buffer modifications to ERP successfully.", icon=":material/bolt:")
+            st.success("Successfully synchronized inventory targets.", icon=":material/check_circle:")
+
         csv_data = dff.to_csv(index=False)
         with col_b2:
-            st.download_button("⬇ Export Orders as CSV", data=csv_data, file_name="cognify_po_recommendations.csv", mime="text/csv", use_container_width=True)
-            
-        if col_b3.button("📂 Send Batch to Oracle ERP (Demo)", use_container_width=True):
-            st.toast("⚡ [DEMO] Dispatched purchase orders payload to Oracle Cloud ERP REST Endpoint.")
+            st.download_button("Export orders (CSV)", data=csv_data, file_name="cognify_po_recommendations.csv", mime="text/csv", use_container_width=True, icon=":material/download:")
+
+        if col_b3.button("Send batch to Oracle ERP (Demo)", use_container_width=True, icon=":material/cloud_upload:"):
+            st.toast("Dispatched purchase orders payload to Oracle Cloud ERP REST endpoint.", icon=":material/bolt:")
 
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown(section_header("High-Risk Exposure List"), unsafe_allow_html=True)
@@ -98,7 +98,7 @@ def render():
             prob = row["Risk_Score"] / 100.0  # Approx probability mapping for demo
             days_to_stockout = max(1, int(15 - (prob * 10))) # Simulated days
             
-            border_color = '#FF4D6A' if row.Risk_Level == 'High' else ('#FFB547' if row.Risk_Level == 'Medium' else '#2DD4A7')
+            border_color = '#C4645C' if row.Risk_Level == 'High' else ('#C99A52' if row.Risk_Level == 'Medium' else '#5FA888')
             
             card_html = (
                 f'<div style="background:var(--surface-1);border:1px solid var(--border);border-left:4px solid {border_color};border-radius:12px;padding:18px 24px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;">'
@@ -122,9 +122,9 @@ def render():
     # ─── TAB 2: Single Product Analysis ───────────────────────────────────────
     with tab2:
         col_s1, col_s2 = st.columns([2, 1])
-        search_term = col_s1.text_input("🔍 Search SKU (e.g. FOODS_1_001)", placeholder="Enter SKU ID...", key="ro_sku_search")
+        search_term = col_s1.text_input("Search SKU (e.g. FOODS_1_001)", placeholder="Enter SKU ID...", key="ro_sku_search")
         store_opts_single = sorted(df["store_id"].unique())
-        store_sel_single = col_s2.selectbox("📍 Store Selection", store_opts_single, key="ro_store_single")
+        store_sel_single = col_s2.selectbox("Store", store_opts_single, key="ro_store_single")
 
         if search_term:
             mask_single = df["item_id"].str.contains(search_term.strip().upper(), case=False)
@@ -137,7 +137,7 @@ def render():
                 df_single = df_single[df_single["item_id"] == first_item]
 
         if df_single.empty:
-            st.warning("No matching products found. Try searching for FOODS_1_001.")
+            st.warning("No matching products found. Try searching for FOODS_1_001.", icon=":material/search_off:")
         else:
             unique_items = df_single["item_id"].unique()
             if len(unique_items) > 1:
@@ -230,54 +230,54 @@ def render():
 
             # Simulated Actions
             col_a1, col_a2, col_a3 = st.columns(3)
-            if col_a1.button("✅ Approve PO Recommendation", use_container_width=True, key="btn_ap_po"):
-                st.toast(f"⚡ [DEMO] Safety Stock for {sel_item} approved at {df_single['Recommended_Stock_Level'].mean():.1f} units!")
-            if col_a2.button("⚙️ Send PO to ERP", use_container_width=True, key="btn_send_po"):
-                st.toast(f"⚡ [DEMO] Pushed purchase order for {sel_item} to SAP API successfully.")
-            if col_a3.button("📝 Export Product PDF Report", use_container_width=True, key="btn_pdf_po"):
-                st.toast(f"💾 [DEMO] Generated PDF risk profile report for {sel_item}.")
+            if col_a1.button("Approve PO recommendation", use_container_width=True, key="btn_ap_po", type="primary", icon=":material/check:"):
+                st.toast(f"Safety stock for {sel_item} approved at {df_single['Recommended_Stock_Level'].mean():.1f} units.", icon=":material/bolt:")
+            if col_a2.button("Send PO to ERP", use_container_width=True, key="btn_send_po", icon=":material/send:"):
+                st.toast(f"Pushed purchase order for {sel_item} to SAP API successfully.", icon=":material/bolt:")
+            if col_a3.button("Export PDF report", use_container_width=True, key="btn_pdf_po", icon=":material/description:"):
+                st.toast(f"Generated PDF risk profile report for {sel_item}.", icon=":material/save:")
 
             st.markdown("<br>", unsafe_allow_html=True)
 
             # Plotly Chart
-            st.markdown("#### 📈 Demand, Uncertainty Intervals & Inventory Level")
+            st.markdown("#### Demand, Uncertainty Intervals & Inventory Level")
             x = list(range(len(df_single)))
             fig = go.Figure()
             
             # Forecast Line
             fig.add_trace(go.Scatter(x=x, y=df_single["point"].tolist(), mode="lines",
-                                     name="Forecast", line=dict(color="#4F6BED", width=2.5, dash="solid")))
-            
+                                     name="Forecast", line=dict(color="#4F958F", width=2.5, dash="solid")))
+
             # Actuals Line
             fig.add_trace(go.Scatter(x=x, y=df_single["actual"].tolist(), mode="lines",
-                                     name="Actuals", line=dict(color="#E8EAF0", width=1.5)))
-            
+                                     name="Actuals", line=dict(color="#EBECEE", width=1.5)))
+
             # Prediction Interval (Opacity, not solid)
             fig.add_trace(go.Scatter(x=x, y=df_single["upper_sym"].tolist(), mode="lines",
-                                     name="90% interval (Upper)", line=dict(color="rgba(79,107,237,0.0)", width=0)))
+                                     name="90% interval (Upper)", line=dict(color="rgba(79,149,143,0.0)", width=0)))
             fig.add_trace(go.Scatter(x=x, y=df_single["lower_sym"].tolist(), mode="lines",
-                                     fill="tonexty", fillcolor="rgba(79,107,237,0.12)",
-                                     name="90% interval", line=dict(color="rgba(79,107,237,0.3)", width=0.5)))
-            
+                                     fill="tonexty", fillcolor="rgba(79,149,143,0.12)",
+                                     name="90% interval", line=dict(color="rgba(79,149,143,0.3)", width=0.5)))
+
             # Reorder point / Safety stock / Current stock lines
             recommended_qty = df_single["Recommended_Stock_Level"].mean()
             current_qty = df_single["actual"].mean() * 0.8 # Synthetic current stock proxy
-            
+
             fig.add_hline(
                 y=recommended_qty,
                 line_dash="dot",
-                line_color="#2DD4A7",
+                line_color="#5FA888",
                 annotation_text="Safety stock",
                 annotation_position="right",
-                annotation_font_color="#2DD4A7"
+                annotation_font_color="#5FA888"
             )
             fig.add_hline(
                 y=current_qty,
-                line_color="#FF4D6A",
+                line_color="#C4645C",
                 line_width=1.5,
                 annotation_text=f"Current stock proxy",
                 annotation_position="left",
-                annotation_font_color="#FF4D6A"
+                annotation_font_color="#C4645C"
             )
 
             fig = apply_cognify_theme(fig, "Demand vs Inventory Projections")
@@ -288,11 +288,11 @@ def render():
             st.markdown("---")
             col_x1, col_x2 = st.columns(2)
             with col_x1:
-                st.markdown("#### 💬 Plain-English Business Analysis")
-                st.markdown(insight_box(EXPLANATIONS.get(risk_level_s, ""), "💡"), unsafe_allow_html=True)
-                
+                st.markdown("#### Plain-English Business Analysis")
+                st.markdown(insight_box(EXPLANATIONS.get(risk_level_s, "")), unsafe_allow_html=True)
+
             with col_x2:
-                st.markdown("#### 📊 Risk Contribution Components")
+                st.markdown("#### Risk Contribution Components")
                 st.caption("Each component contributes to the overall risk score (0 = no concern, 1 = maximum concern).")
                 comp_cols = ["comp_width", "comp_error", "comp_volat", "comp_calib"]
                 comp_labels = ["Interval Width", "Forecast Inaccuracy", "Demand Volatility", "Calibration Quality"]
@@ -315,4 +315,4 @@ f"""<div style="margin:8px 0">
                             unsafe_allow_html=True,
                         )
                 else:
-                    st.info("Component-level breakdown not available.")
+                    st.info("Component-level breakdown not available.", icon=":material/info:")

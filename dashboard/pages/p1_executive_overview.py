@@ -27,23 +27,23 @@ def render():
 
     st.markdown(f"""
     <div style="
-      background: linear-gradient(135deg, #1A1D2E 0%, #0F1117 100%);
-      border: 1px solid rgba(79,107,237,0.3);
-      border-radius: 16px;
+      background: var(--surface-1);
+      border: 1px solid var(--border);
+      border-radius: 14px;
       padding: 32px 36px;
       margin-bottom: 32px;
     ">
-      <div style="font-size:12px;color:#4F6BED;font-weight:600;
-        text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px">
-        ⬡ Live Situation Report
+      <div style="font-size:11px;color:var(--cognify-blue-light);font-weight:600;
+        text-transform:uppercase;letter-spacing:1.6px;margin-bottom:10px">
+        Live Situation Report
       </div>
-      <div style="font-size:32px;font-weight:600;color:#E8EAF0;line-height:1.2">
+      <div style="font-size:30px;font-weight:600;color:var(--text-primary);line-height:1.2;letter-spacing:-0.3px">
         {high_risk_products} SKUs at critical stockout risk
       </div>
-      <div style="font-size:16px;color:#FF4D6A;margin-top:8px;font-weight:500">
+      <div style="font-size:15px;color:var(--red-alert);margin-top:10px;font-weight:500">
         Potential losses detected in current evaluation window
       </div>
-      <div style="font-size:14px;color:#9CA3C4;margin-top:12px;line-height:1.6">
+      <div style="font-size:14px;color:var(--text-secondary);margin-top:12px;line-height:1.6">
         CognifyAI has analysed demand history across your SKU portfolio.
         Conformal prediction intervals are calibrated and ready. See recommended actions below.
       </div>
@@ -70,7 +70,7 @@ def render():
         counts = clf["risk_level_counts"]
         labels = ["Low", "Medium", "High"]
         values = [counts.get(l, 0) for l in labels]
-        colors = ["#2DD4A7", "#FFB547", "#FF4D6A"]
+        colors = ["#5FA888", "#C99A52", "#C4645C"]
 
         fig = go.Figure(go.Pie(
             labels=labels, values=values,
@@ -90,13 +90,13 @@ def render():
         fig2.add_trace(go.Bar(
             name="Baseline", x=labels_m,
             y=[fin["Baseline"][m] for m in metrics],
-            marker_color="#9CA3C4", text=[f"${fin['Baseline'][m]:,.0f}" for m in metrics],
+            marker_color="#999CA6", text=[f"${fin['Baseline'][m]:,.0f}" for m in metrics],
             textposition="outside"
         ))
         fig2.add_trace(go.Bar(
             name="Proposed", x=labels_m,
             y=[fin["Proposed"][m] for m in metrics],
-            marker_color="#4F6BED", text=[f"${fin['Proposed'][m]:,.0f}" for m in metrics],
+            marker_color="#4F958F", text=[f"${fin['Proposed'][m]:,.0f}" for m in metrics],
             textposition="outside"
         ))
         fig2 = apply_cognify_theme(fig2, "Cost Comparison")
@@ -115,14 +115,14 @@ def render():
     fig3 = px.bar(
         store_risk.sort_values("Avg Risk Score", ascending=True),
         x="Avg Risk Score", y="Store", orientation="h",
-        color="Avg Risk Score", color_continuous_scale=["#1A1D2E", "#FF4D6A"],
+        color="Avg Risk Score", color_continuous_scale=["#1A1C20", "#C4645C"],
     )
     fig3 = apply_cognify_theme(fig3, "Average Risk by Store")
     fig3.update_layout(height=320, coloraxis_showscale=False)
     st.plotly_chart(fig3, use_container_width=True)
 
     st.markdown("---")
-    with st.expander("🔬 Technical Appendix: Assumptions & Model Limitations"):
+    with st.expander("Technical Appendix: Assumptions & Model Limitations", icon=":material/science:"):
         st.markdown("""
         ### Current Model Assumptions & Limitations
         To maintain professional and technical honesty, the underlying mathematical and systems limits of this prototype are documented below:
