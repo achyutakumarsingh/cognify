@@ -333,6 +333,140 @@ div[data-baseweb="toggle"][aria-checked="true"] {
   border-color: var(--cognify-blue-light) !important;
 }
 
+/* ── Landing page ── */
+.cog-land-topbar {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: var(--text-secondary);
+  margin: 8px 0 56px 0;
+}
+.cog-land-hero {
+  max-width: 700px;
+  margin: 0 auto;
+  text-align: center;
+  padding-top: 8px;
+}
+.cog-land-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cognify-blue-light);
+  text-transform: uppercase;
+  letter-spacing: 1.8px;
+  margin-bottom: 18px;
+}
+.cog-land-headline {
+  font-size: 46px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.15;
+  letter-spacing: -1px;
+  margin: 0 0 22px 0;
+}
+.cog-land-sub {
+  font-size: 16px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.cog-land-techline {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.6px;
+  margin: 14px 0 64px 0;
+}
+.cog-land-contrast {
+  display: flex;
+  align-items: stretch;
+  gap: 40px;
+  max-width: 920px;
+  margin: 0 auto 64px auto;
+  padding: 28px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.cog-land-contrast-col { flex: 1; }
+.cog-land-contrast-divider { width: 1px; background: var(--border); }
+.cog-land-contrast-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  margin-bottom: 10px;
+}
+.cog-land-contrast-body {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+.cog-land-stats {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  max-width: 980px;
+  margin: 0 auto 76px auto;
+}
+.cog-land-stat {
+  flex: 1;
+  text-align: center;
+  padding: 0 24px;
+  border-left: 1px solid var(--border);
+}
+.cog-land-stat:first-child { border-left: none; }
+.cog-land-stat-value {
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+.cog-land-stat-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 8px;
+  line-height: 1.4;
+}
+.cog-land-section-label {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1.6px;
+  margin-bottom: 24px;
+}
+.cog-land-card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px 20px;
+  min-height: 168px;
+  margin-bottom: 10px;
+}
+.cog-land-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--cognify-blue-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.cog-land-card-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+.cog-land-card-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
 /* ── Hide Streamlit branding ── */
 #MainMenu, footer { display: none !important; visibility: hidden !important; }
 header[data-testid="stHeader"] { display: none !important; }
@@ -352,6 +486,23 @@ PAGES = {
     "Scenario Simulator": "p3_scenario_simulator",
     "Technical Engine":   "p4_technical_engine",
 }
+
+# ─── Landing gate ──────────────────────────────────────────────────────────────
+# Show the landing page first; entering the platform reveals the nav + dashboard below.
+if "entered_app" not in st.session_state:
+    st.session_state["entered_app"] = False
+
+if not st.session_state["entered_app"]:
+    def _enter_platform(page_key: str | None = None):
+        st.session_state["entered_app"] = True
+        if page_key:
+            st.session_state["selected_page"] = page_key
+            st.session_state["topnav_nav"] = page_key
+        st.rerun()
+
+    from dashboard.landing import render as render_landing
+    render_landing(_enter_platform)
+    st.stop()
 
 # Initialize session state for demo and navigation
 if "demo_active" not in st.session_state:
