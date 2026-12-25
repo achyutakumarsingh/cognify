@@ -1,4 +1,6 @@
 """Opens every page on the published artifacts and uses its controls."""
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,6 +10,7 @@ from cognify.config import ARTIFACTS
 from cognify.engine import Engine, Policy
 from cognify.explain import REASONS
 from cognify.insights import demo_cases, product_reasons
+from dashboard.data_loader import orders, report
 
 pytestmark = pytest.mark.skipif(not (ARTIFACTS / "engine.npz").exists(), reason="run the pipeline first")
 
@@ -20,12 +23,46 @@ def page(module):
 
 
 def html(at):
-    return " ".join(str(getattr(e.proto, "body", "")) for e in at.main if e.type == "html")
+    """What the page says, including our own markup around the 3D scenes."""
+    return " ".join([str(e.proto.body) for e in at.main if e.type == "html"] + [m["html"] for m in stages(at).values()])
+
+
+def stages(at):
+    """The 3D scenes on the page, by the key each was given."""
+    return {e.proto.id.split("-", 2)[2]: json.loads(e.proto.json) for e in at.main if e.type == "bidi_component" and e.proto.component_name == "stage"}
+
+
+def level(at, key):
+    return stages(at)[key]["scenes"]["only"]["items"][0]["level"]
+
+
+def press(at, label):
+    next(b for b in at.button if b.label == label).click().run()
+    assert not at.exception, at.exception
 
 
 def test_landing():
-    text = html(page(".landing"))
-    assert "know when they don't know" in text and "cheaper to keep the shelves full" in text
+    at = page(".landing")
+    assert "know when they don’t know" in html(at) and "cheaper to keep the shelves full" in html(at)
+
+
+def test_the_shelves_show_real_stock():
+    at, o = page(".landing"), orders(Policy.default(), None)
+    scenes = {k: v["scenes"] for k, v in stages(at).items()}
+    drawn = {i["shape"]: i["level"] for row in scenes["shelf3d"]["only"]["rows"] for i in row}
+    have, need = (o.on_hand + o.on_order).clip(upper=o.target_stock).groupby(o.dept_id).sum(), o.target_stock.groupby(o.dept_id).sum()
+    assert drawn == pytest.approx((have / need).to_dict(), abs=1e-3)
+    wall = scenes["close_wall"]["only"]["items"]
+    assert len(wall) == 100 and abs(sum(empty for _, empty in wall) - 100 * (o.risk == "High").mean()) <= 4
+    r = report()["policies"]
+    textbook, ours = (i["level"] for i in scenes["results"]["missed"]["items"])
+    assert textbook == 1 and ours == pytest.approx(r["cognify"]["stockout_cost"] / r["textbook"]["stockout_cost"], abs=1e-3)
+
+
+def test_every_scene_can_be_read_aloud_and_drawn_flat():
+    for module in (".landing", ".pages.p1_executive_overview", ".pages.p2_risk_operations", ".pages.p3_scenario_simulator"):
+        scenes = [s for m in stages(page(module)).values() for s in m["scenes"].values()]
+        assert scenes and all(s["label"] and "<img" in s["flat"] for s in scenes)
 
 
 def test_landing_demo_uses_the_stock_the_engine_would_order():
@@ -112,16 +149,37 @@ def test_simulator_replays_for_every_control():
 def test_orders_filters_and_empty_state():
     at = page(".pages.p2_risk_operations")
     at.selectbox(key="f_store").set_value("CA_1").run()
-    at.selectbox(key="f_risk").set_value("High").run()
+    at.button_group(key="f_risk").set_value("High").run()
     assert not at.exception
     at.text_input(key="f_find").set_value("NOT_A_PRODUCT").run()
     assert not at.exception and "No orders match" in html(at)
 
 
+def test_approving_a_pin_fills_its_container_and_undo_empties_it():
+    at = page(".pages.p2_risk_operations")
+    key = next(b.key for b in at.button if b.label == "Approve").removeprefix("yes_")
+    before = level(at, f"stage_{key}")
+    press(at, "Approve")
+    assert len(at.session_state["approved"]) == 1 and "1 approved" in html(at)
+    assert before < level(at, f"stage_{key}") == 1
+    press(at, "Undo")
+    assert not at.session_state["approved"] and level(at, f"stage_{key}") == before
+
+
+def test_orders_can_be_a_board_or_a_list():
+    at = page(".pages.p2_risk_operations")
+    pins = lambda: [k for k in stages(at) if k.startswith("stage_")]
+    assert len(pins()) == 12
+    press(at, "Show 12 more")
+    assert len(pins()) == 24
+    at.button_group(key="f_view").set_value("List").run()
+    assert not at.exception and not pins() and len(at.dataframe) + sum(e.type == "arrow_data_frame" for e in at.main) >= 1
+
+
 def test_approving_all_builds_the_order_file():
     at = page(".pages.p2_risk_operations")
     at.selectbox(key="f_store").set_value("WI_3").run()
-    at.selectbox(key="f_cat").set_value("HOBBIES").run()
+    at.button_group(key="f_cat").set_value("HOBBIES").run()
     next(b for b in at.button if b.label.startswith("Approve all")).click().run()
     assert not at.exception
     log = at.session_state["approved"]
@@ -131,7 +189,7 @@ def test_approving_all_builds_the_order_file():
 def test_approving_all_keeps_quantities_the_user_set_by_hand():
     at = page(".pages.p2_risk_operations")
     at.selectbox(key="f_store").set_value("WI_3").run()
-    at.selectbox(key="f_cat").set_value("HOBBIES").run()
+    at.button_group(key="f_cat").set_value("HOBBIES").run()
     approve_all = lambda: next(b for b in at.button if b.label.startswith("Approve all")).click().run()
     approve_all()
     key, recommended = next(iter(at.session_state["approved"].items()))

@@ -35,14 +35,22 @@ Orders are valued at selling price, because M5 has no purchase costs. If you kno
 
 ## Approving orders
 
-Tick rows, change quantities if needed, then approve. Approved orders are kept for the session only, so download the
+The board shows one card for each order. Its container is as full as today's stock, and approving pours the order in.
+**Look closer** shows the reasons, and **Undo** takes an order back. Switch to **List** to approve many rows at once or change
+quantities. Approved orders are kept for the session only, so download the
 CSV before you leave. Quantities you set by hand are kept when you approve the whole list again. The app does not send orders anywhere.
 
 ## Why a forecast is what it is
 
-On the Orders page, open **One product**. **What moves this forecast** shows how far each reason, such as price, trend or
+On the Orders page, open **Any product**. **What moves this forecast** shows how far each reason, such as price, trend or
 holidays, pushes it above or below the product's recent average. It explains the tree model, which is one of the four
 models combined, so read it as a guide to the forecast and not an exact breakdown.
+
+## The 3D shelves
+
+Every liquid level is a real figure from the data, not decoration. Drag a shelf to turn it. The drawing uses
+[three.js](https://threejs.org), loaded from a public CDN. Where 3D or that library is not available, flat drawings with the
+same levels appear instead. If your device is set to reduce motion, nothing moves unless you drag it.
 
 ## What the terms mean
 

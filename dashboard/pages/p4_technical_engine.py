@@ -5,8 +5,10 @@ import pandas as pd
 import streamlit as st
 
 from cognify.insights import MODEL_NAMES
+from dashboard.drawings import kept
 from dashboard.components import charts
-from dashboard.components.ui import heading, money, note, title
+from dashboard.components.products import PLAIN
+from dashboard.components.ui import board, heading, money, pin, stat, title
 from dashboard.data_loader import numbers, report
 
 FEATURE_NAMES = {
@@ -48,19 +50,20 @@ def _why_combine(acc: dict) -> str:
 
 
 def _promises(cal: dict, n: dict) -> None:
-    left, right = st.columns(2, gap="large")
-    with left:
-        heading("Promised against delivered", f"{cal['windows']:,} ordering decisions, each covering {cal['window_days']} days.")
-        st.plotly_chart(charts.reliability(cal["levels"]), width="stretch", config={"displayModeBar": False})
-    with right:
-        heading("Slow and fast sellers", "An average can hide groups that are let down, so each is checked on its own.")
-        level = st.segmented_control("Target", [0.8, 0.9, 0.95, 0.975], default=0.9, format_func=lambda x: f"{x:.1%}", key="e_level") or 0.9
-        st.plotly_chart(charts.by_band(cal["by_band"], level), width="stretch", config={"displayModeBar": False})
-    note(f"When Cognify aims for 90%, stock was enough <b>{n['cover90_ours']:.1%}</b> of the time. The textbook method, "
-         f"which assumes errors follow a bell curve, reached <b>{n['cover90_book']:.1%}</b>. It overshoots low targets and falls short of "
-         "high ones, which is where running out costs most.")
-    heading("Week by week", "Whether the 90% target held for the orders decided each week.")
-    st.plotly_chart(charts.weekly_coverage(cal["by_week"]), width="stretch", config={"displayModeBar": False})
+    with board("promises"):
+        with pin("kept", "sky"):
+            st.html(stat(f"{n['cover90_ours']:.1%}", "kept, out of a promised 90%", f"The textbook method, which assumes errors follow a bell curve, reached {n['cover90_book']:.1%}.")
+                    + kept(n["cover90_ours"]) + '<p class="pin-text">It overshoots low targets and falls short of high ones, which is where running out costs most.</p>')
+        with pin("reliability"):
+            heading("Promised against delivered", f"{cal['windows']:,} ordering decisions, each covering {cal['window_days']} days.")
+            st.plotly_chart(charts.reliability(cal["levels"]), width="stretch", config=PLAIN)
+        with pin("bands"):
+            heading("Slow and fast sellers", "An average can hide groups that are let down, so each is checked on its own.")
+            level = st.segmented_control("Target", [0.8, 0.9, 0.95, 0.975], default=0.9, required=True, format_func=lambda x: f"{x:.1%}", key="e_level")
+            st.plotly_chart(charts.by_band(cal["by_band"], level), width="stretch", config=PLAIN)
+        with pin("weeks"):
+            heading("Week by week", "Whether the 90% target held for the orders decided each week.")
+            st.plotly_chart(charts.weekly_coverage(cal["by_week"]), width="stretch", config=PLAIN)
     with st.expander("Table view"):
         st.dataframe(pd.DataFrame(cal["levels"])[["level", "cognify", "textbook"]].mul(100).rename(
             columns={"level": "Promised (%)", "cognify": "Cognify (%)", "textbook": "Textbook (%)"}).round(1), hide_index=True, width="stretch")
@@ -69,19 +72,22 @@ def _promises(cal: dict, n: dict) -> None:
 def _models(r: dict, n: dict, days: int) -> None:
     acc, m = r["accuracy"], r["model"]
     names = {"cognify": "Cognify, combined", **MODEL_NAMES}
-    left, right = st.columns([6, 5], gap="large")
-    with left:
-        heading("Every model on the same unseen weeks", f"Average miss on {days}-day totals, as a share of units sold. Shorter is better.")
-        role = {"cognify": "ours", "moving_average": "rival"}
-        st.plotly_chart(charts.contest([(names[k], v["window_wape"], role.get(k, "other")) for k, v in acc.items()]),
-                        width="stretch", config={"displayModeBar": False})
-    with right:
-        heading("How much each one counts", "Learned from finished forecasts and updated every four weeks. Latest shares shown.")
-        st.plotly_chart(charts.weights({c: dict(zip(m["models"], w[-1])) for c, w in m["weights"].items()}, {k: SHORT[k] for k in m["models"]}),
-                        width="stretch", config={"displayModeBar": False})
-        note(f"Cognify's error is <b>{n['error_cut']:.0%} lower</b> than a four-week average. Daily sales of single products are mostly chance, "
-             "so no model can remove most of it.")
-    note(_why_combine(acc))
+    with board("models"):
+        with pin("contest"):
+            heading("Every model on the same unseen weeks", f"Average miss on {days}-day totals, as a share of units sold. Shorter is better.")
+            role = {"cognify": "ours", "moving_average": "rival"}
+            st.plotly_chart(charts.contest([(names[k], v["window_wape"], role.get(k, "other")) for k, v in acc.items()]), width="stretch", config=PLAIN)
+        with pin("error", "butter"):
+            st.html(stat(f"{n['error_cut']:.0%}", "lower error than a four-week average",
+                         "Daily sales of single products are mostly chance, so no model can remove most of it."))
+        with pin("trained", "lilac"):
+            st.html(stat(f"{m['trained']}", "models trained", f"four designs, refitted {len(m['refits'])} times as the weeks moved on"))
+        with pin("weights"):
+            heading("How much each one counts", "Learned from finished forecasts and updated every four weeks. Latest shares shown.")
+            st.plotly_chart(charts.weights({c.capitalize(): dict(zip(m["models"], w[-1])) for c, w in m["weights"].items()}, {k: SHORT[k] for k in m["models"]}),
+                            width="stretch", config=PLAIN)
+        with pin("combine", "pistachio"):
+            st.html(f'<p class="pin-text big">{_why_combine(acc)}</p>')
     with st.expander("Table view, with more measures"):
         st.dataframe(pd.DataFrame([{
             "Model": names[k], f"Error on {days}-day totals": f"{v['window_wape']:.1%}", "Error on single days": f"{v['daily_wape']:.1%}",
@@ -90,33 +96,36 @@ def _models(r: dict, n: dict, days: int) -> None:
 
 
 def _drivers(r: dict) -> None:
-    m = r["model"]
-    left, right = st.columns(2, gap="large")
-    for side, rows, names, head, sub in (
-            (left, m["importance"], FEATURE_NAMES, "What the forecast leans on", "Share of the trees' total improvement from each input."),
-            (right, m["spread_importance"], {**FEATURE_NAMES, **SPREAD_NAMES}, "What makes a product hard to predict",
-             "Share of the uncertainty model's improvement from each input.")):
-        with side:
-            heading(head, sub)
-            st.plotly_chart(charts.bars([names[k] for k, _ in rows[:12]], [v * 100 for _, v in rows[:12]], "{:.1f}%"),
-                            width="stretch", config={"displayModeBar": False})
-    cost = r["spread"]["cost"]
-    note(f"A second model studies past misses and predicts how far off each forecast is likely to be. Replacing it with the formula used in "
-         f"version 1 would raise the total cost from {money(cost['learned'])} to {money(cost['formula'])}, with everything else the same.")
+    m, cost = r["model"], r["spread"]["cost"]
+    with board("drivers"):
+        for name, rows, names, head, sub in (
+                ("leans", m["importance"], FEATURE_NAMES, "What the forecast leans on", "Share of the trees' total improvement from each input."),
+                ("hard", m["spread_importance"], {**FEATURE_NAMES, **SPREAD_NAMES}, "What makes a product hard to predict",
+                 "Share of the uncertainty model's improvement from each input.")):
+            with pin(name):
+                heading(head, sub)
+                st.plotly_chart(charts.bars([names[k] for k, _ in rows[:12]], [v * 100 for _, v in rows[:12]], "{:.1f}%"), width="stretch", config=PLAIN)
+        with pin("formula", "peach"):
+            st.html(f'<p class="pin-text big">A second model studies past misses and predicts how far off each forecast is likely to be. Replacing it with the formula used in '
+                    f"version 1 would raise the total cost from <b>{money(cost['learned'])}</b> to <b>{money(cost['formula'])}</b>, with everything else the same.</p>")
 
 
 def _method(r: dict) -> None:
     m, p = r["model"], r["portfolio"]
-    st.markdown(f"""
-#### How an order is worked out
+    with board("method"):
+        with pin("steps"):
+            st.markdown(f"""
+### How an order is worked out
 1. **Forecast four ways.** Two sets of gradient-boosted trees read {m['inputs']} prepared inputs, and two neural networks read the raw sales history. Each predicts daily units 1 to 28 days ahead for every product and store.
 2. **Retrain as time moves on.** Every model was refitted {len(m['refits'])} times, four weeks apart, on sales up to that day only: {m['trained']} trained models in all.
 3. **Combine them.** Weights are learned for each category from forecasts that had already finished.
 4. **Predict the miss.** Another model learns from finished forecasts how far off each new one is likely to be.
 5. **Check the promise.** Each week, the last 12 finished windows are used to turn that into a stock level that is enough as often as intended. This is split conformal prediction, calibrated by group.
 6. **Choose the target.** The cost of missing a sale against the cost of holding a unit sets how often to stay in stock.
-
-#### What to keep in mind
+""")
+        with pin("limits", "butter"):
+            st.markdown(f"""
+### What to keep in mind
 - **Sales are not demand.** M5 records what sold. When a shelf was empty the data shows zero, so true demand is understated.
 - **Stock is simulated.** M5 has no inventory records, so savings come from replaying orders against real sales, not from a live trial.
 - **Costs are assumptions.** Results against the textbook method hold across the 12 cost settings tested, but the size of the saving changes with them.
@@ -131,8 +140,8 @@ def render() -> None:
     r, n = report(), numbers()
     p, cal = r["period"], r["calibration"]
     day = lambda k: f"{pd.Timestamp(p[k]):%-d %B %Y}"
-    title("Evidence", f"Everything here is measured on {day('first_day')} to {day('last_day')}. "
-                      "Each forecast came from models that had seen no sale after the day it was made.")
+    title("Does it keep its word?", f"Everything here is measured on {day('first_day')} to {day('last_day')}. "
+                                       "Each forecast came from models that had seen no sale after the day it was made.")
     t1, t2, t3, t4 = st.tabs(["Kept promises", "The models", "What drives them", "Method and limits"])
     with t1:
         _promises(cal, n)

@@ -28,33 +28,33 @@ def tour_text(step: str) -> str:
     n = numbers()
     return {
         "overview": f"This is the portfolio today. In testing, ordering this way cost {n['cost_cut']:.1%} less than a moving average plus safety stock.",
-        "orders": "Each row is a recommended order. Tick a few, change a quantity if you like, then approve and download the file.",
+        "orders": "Each pin is a recommended order. Approve a few, look closer at one, or switch to the list to change quantities. Then download the file.",
         "simulator": "Move a slider. Twelve weeks of real sales are replayed each time, so nothing here is pre-calculated.",
         "evidence": f"When Cognify promised 90%, it delivered {n['cover90_ours']:.1%}. The limits are listed on the last tab.",
     }[step]
 
 
 def header() -> None:
-    cols = st.container(key="header").columns([1.6, 1, 1, 1, 1, 0.6, 1.2], vertical_alignment="center")
-    with cols[0].container(key="brand"):
-        st.page_link(PAGES["home"], label="Cognify")
-    for col, key in zip(cols[1:5], TOUR):
-        with col.container(key="nav_active" if current is PAGES[key] or current.url_path == key else f"nav_{key}"):
-            st.page_link(PAGES[key], label=PAGES[key].title)
-    touring = st.session_state.get("tour", False)
-    if cols[6].button("End tour" if touring else "Take the tour", width="stretch", key="tour_toggle"):
-        st.session_state["tour"] = not touring
-        if touring:
-            st.rerun()
-        st.switch_page(PAGES[TOUR[0]])
-    st.html('<div class="cog-rule"></div>')
+    with st.container(key="header", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+        with st.container(key="brand", width="content"):
+            st.page_link(PAGES["home"], label="Cognify")
+        with st.container(key="nav", horizontal=True, width="content", gap=None):
+            for key in TOUR:
+                with st.container(key="nav_active" if current.url_path == key else f"nav_{key}", width="content"):
+                    st.page_link(PAGES[key], label=PAGES[key].title)
+        touring = st.session_state.get("tour", False)
+        if st.button("End tour" if touring else "Take the tour", key="tour_toggle"):
+            st.session_state["tour"] = not touring
+            if touring:
+                st.rerun()
+            st.switch_page(PAGES[TOUR[0]])
 
 
 def tour_banner() -> None:
     if not st.session_state.get("tour") or current.url_path not in TOUR:
         return
     i = TOUR.index(current.url_path)
-    with st.container(border=True, key="tour_banner"):
+    with st.container(key="tour_banner"):
         left, right = st.columns([5, 1], vertical_alignment="center")
         left.markdown(f"**{i + 1} of {len(TOUR)}.** {tour_text(TOUR[i])}")
         if i + 1 < len(TOUR):

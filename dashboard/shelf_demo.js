@@ -9,6 +9,17 @@ const el = (tag, attrs = {}, text) => {
 const fmt = (x) => Math.round(x).toLocaleString("en-US");
 const units = (x) => `${fmt(x)} unit${Math.round(x) === 1 ? "" : "s"}`;
 
+// Each dot is shaded like a ball lit from the top left
+const shades = () => {
+  const defs = el("defs");
+  for (const [id, stops] of [["ball", ["#6FD0C1", "#0E7A6C", "#0A4A43"]], ["glass", ["#FFFFFF", "#FFFFFF", "#F6E3E8"]]]) {
+    const g = el("radialGradient", { id, cx: .36, cy: .3, r: .75 });
+    stops.forEach((c, k) => g.append(el("stop", { offset: [0, .5, 1][k], "stop-color": c })));
+    defs.append(g);
+  }
+  return defs;
+};
+
 export default function (component) {
   const { data, parentElement: root } = component;
   if (root.__stop) root.__stop();                       // Streamlit calls this again on every rerun
@@ -28,7 +39,7 @@ export default function (component) {
     const W = Math.max(svg.clientWidth, 260), H = svg.clientHeight || 280;
     lastWidth = W;
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.replaceChildren();
+    svg.replaceChildren(shades());
     const top = Math.max(c.dots[99], c.stock[c.stock.length - 1], c.sold) * 1.06;
     x = (v) => PAD.l + (v / top) * (W - PAD.l - PAD.r);
 
@@ -51,7 +62,7 @@ export default function (component) {
     dots = c.dots.map((v, k) => {
       const b = Math.floor((x(v) - PAD.l) / d), n = filled.get(b) || 0;
       filled.set(b, n + 1);
-      const dot = el("circle", { cx: PAD.l + (b + 0.5) * d, cy: base - (n + 0.5) * d, r: Math.max(d / 2 - 1.75, 1.5) });
+      const dot = el("circle", { class: "dot", cx: PAD.l + (b + 0.5) * d, cy: base - (n + 0.5) * d, r: Math.max(d / 2 - 1.75, 1.5) });
       if (state.drop) { dot.classList.add("drop"); dot.style.animationDelay = `${b * 16 + n * 22}ms`; }
       svg.append(dot);
       return { dot, v };
@@ -63,9 +74,9 @@ export default function (component) {
     state.drop = false;
 
     line = el("g", { class: "stock" });
-    lineTag = el("rect", { y: 4, height: 24, rx: 5 });
-    lineText = el("text", { y: 21, "text-anchor": "middle" });
-    line.append(el("line", { y1: 28, y2: base + 1 }), lineTag, lineText);
+    lineTag = el("rect", { y: 4, height: 28, rx: 14 });
+    lineText = el("text", { y: 23, "text-anchor": "middle" });
+    line.append(el("line", { y1: 32, y2: base + 1 }), lineTag, lineText);
     svg.append(line);
 
     if (state.shown) {
@@ -81,7 +92,7 @@ export default function (component) {
     const c = data.cases[state.i], s = stock(), W = lastWidth;
     let covered = 0;
     for (const { dot, v } of dots) { const ok = v <= s; covered += ok; dot.classList.toggle("short", !ok); }
-    const label = `Stock ${fmt(s)}`, w = label.length * 7.4 + 18, at = x(s) + 0.5;
+    const label = `Stock ${fmt(s)}`, w = label.length * 8 + 24, at = x(s) + 0.5;
     const mid = Math.min(Math.max(at, w / 2 + 1), W - w / 2 - 1);
     line.firstChild.setAttribute("x1", at); line.firstChild.setAttribute("x2", at);
     lineTag.setAttribute("x", mid - w / 2); lineTag.setAttribute("width", w);

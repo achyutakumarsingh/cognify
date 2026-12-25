@@ -6,7 +6,7 @@ tends to be, and orders enough to stay in stock as often as the costs justify.
 It runs on the public [M5 dataset](https://www.kaggle.com/competitions/m5-forecasting-accuracy): five years of daily
 Walmart sales for 3,049 products in 10 stores.
 
-![Landing page with an interactive forecast of one real product](docs/landing.jpg)
+![Landing page with 3D shelves, each container as full as its department is today](docs/landing.jpg)
 
 ## Results
 
@@ -32,7 +32,7 @@ When money is short, Cognify lowers the in-stock target for every product by the
 budget, that lost 35% less in sales than cutting every order equally, and 56% less than filling the biggest risks first.
 (Opening stock was random, sales were real.)
 
-![Orders page with a budget set](docs/orders.jpg)
+![Orders page: approving an order fills the container to its target](docs/orders.jpg)
 
 ### What the machine learning adds
 
@@ -158,7 +158,7 @@ cognify/            The models and everything computed from them
   conformal.py        Turns that into stock levels with a checked chance of being enough
   explain.py          Why a forecast is what it is
   engine.py           Orders, budgets and replays, used by the app
-dashboard/          Pages, charts and styles
+dashboard/          Pages, charts, 3D shelves and styles
 artifacts/          Saved results the dashboard reads
 config/engine.yaml  Settings
 tests/              Tests

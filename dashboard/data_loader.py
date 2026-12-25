@@ -7,6 +7,7 @@ import streamlit as st
 
 from cognify.engine import Engine, Policy
 from cognify.insights import demo_cases, headline, one_product
+from dashboard.drawings import hundred
 
 
 @st.cache_resource(show_spinner="Loading forecasts")
@@ -54,5 +55,10 @@ def frontier(policy: Policy, shift: float = 0.0) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, max_entries=2)
 def landing_data(policy: Policy) -> dict:
     demo, today = demo_cases(engine(), policy), orders(policy)
+    # Spare stock of one product cannot fill the gap left by another
+    have = np.minimum(today.on_hand + today.on_order, today.target_stock).groupby(today.dept_id, observed=True).sum()
     return dict(demo=demo, product=one_product(engine(), policy, demo["cases"][0]["series"], today),
-                open_orders=int((today.order_units > 0).sum()))
+                open_orders=int((today.order_units > 0).sum()), hundred=hundred(today),
+                full=(have / today.groupby("dept_id", observed=True).target_stock.sum()).to_dict(),
+                stores=today.groupby("store_id", observed=True).sales_at_risk.sum(),
+                urgent=today[today.order_units > 0].sort_values("sales_at_risk", ascending=False).drop_duplicates("dept_id").head(3))
