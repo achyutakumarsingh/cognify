@@ -35,6 +35,3 @@ env/
 data/raw/
 data/cache/
 .pytest_cache/
-
-# Code map made by graphify. Its graph.html would turn the language bar back to mostly HTML.
-graphify-out/
