@@ -1,131 +1,49 @@
-"""
-dashboard/pages/p3_scenario_simulator.py
-Page 3 – Scenario Simulator
-"""
+"""Simulator: replays real sales through the real engine for whatever settings are chosen."""
 from __future__ import annotations
+
 import streamlit as st
-import plotly.graph_objects as go
-import plotly.express as px
-import numpy as np
-import pandas as pd
-from dashboard.components.ui import section_header, insight_box, kpi_card, apply_cognify_theme
-from dashboard.data_loader import load_business_data
+
+from cognify.engine import Policy
+from dashboard.components import charts
+from dashboard.components.ui import heading, money, note, tiles, title
+from dashboard.data_loader import compare, frontier, report
 
 
-def _compute_kpis(df, h_rate, s_rate, confidence, lead_time, volatility):
-    df = df.copy()
+def render() -> None:
+    r, d = report(), Policy.default()
+    title("Simulator", f"Every change replays {r['period']['days']} days of real sales for {r['portfolio']['series']:,} "
+                       "product and store pairs, ordering with Cognify and with the textbook method: a moving average plus safety stock. "
+                       "The first two weeks only settle the starting stock, so they are not counted.")
+    c = st.columns(3)
+    lead = c[0].slider("Delivery takes (days)", 1, 14, d.lead, key="s_lead")
+    review = c[1].segmented_control("Orders are placed", ["Weekly", "Every two weeks"], default="Weekly", key="s_review") or "Weekly"
+    shift = c[2].slider("Demand differs from what happened by (%)", -30, 50, 0, 5, key="s_shift",
+                        help="Scales actual sales after the forecasts were made, so neither method sees it coming")
+    c = st.columns(3)
+    holding = c[0].slider("Holding a unit for a week costs (% of price)", 0.25, 5.0, d.holding * 100, 0.25, key="s_hold")
+    stockout = c[1].slider("Missing a sale costs (% of price)", 10, 150, int(d.stockout * 100), 5, key="s_out")
+    manual = c[2].toggle("Set the in-stock target myself", key="s_manual")
+    level = c[2].slider("In-stock target (%)", 50.0, 99.5, 95.0, 0.5, key="s_level") / 100 if manual else None
 
-    conf_scale = confidence / 90.0
-    lt_scale = np.sqrt(lead_time / 1.0)
-    vol_scale = volatility / 1.0
-    
-    total_scale = conf_scale * lt_scale * vol_scale
+    policy = Policy(lead, 7 if review == "Weekly" else 14, holding / 100, stockout / 100, level)
+    res = compare(policy, shift / 100)
+    ours, book = res["cognify"], res["textbook"]
+    saved = book["total_cost"] - ours["total_cost"]
+    tiles([
+        ("Demand met", f"{ours['fill_rate']:.1%}", f"{book['fill_rate']:.1%} with the textbook method"),
+        ("Average stock held", money(ours["stock_value"]), f"{money(book['stock_value'])} with the textbook method"),
+        (f"Total cost over {ours['days']} days", money(ours["total_cost"]), f"{money(book['total_cost'])} with the textbook method"),
+        ("Saved" if saved >= 0 else "Extra cost", money(abs(saved)), f"{abs(saved) / book['total_cost']:.1%} {'less' if saved >= 0 else 'more'} than the textbook method"),
+    ])
+    st.caption(f"In-stock target: {policy.target_level:.1%}" + (", set by you." if manual else ", worked out from the two costs above."))
 
-    df["Simulated_Baseline_Stockout"] = df["Baseline_Stockout_Units"] * vol_scale
-    df["Simulated_Baseline_Overstock"] = df["Baseline_Overstock_Units"] * vol_scale
-    
-    df["Simulated_Proposed_Stockout"] = df["Simulated_Baseline_Stockout"] * np.exp(-1.2 * (total_scale - 0.5))
-    df["Simulated_Proposed_Overstock"] = df["Simulated_Baseline_Overstock"] * (0.4 + 0.6 * total_scale)
-
-    df["Baseline_HC"] = df["Simulated_Baseline_Overstock"] * df["sell_price"] * h_rate
-    df["Baseline_SC"] = df["Simulated_Baseline_Stockout"] * df["sell_price"] * s_rate
-    df["Baseline_TC"] = df["Baseline_HC"] + df["Baseline_SC"]
-
-    df["Proposed_HC"] = df["Simulated_Proposed_Overstock"] * df["sell_price"] * h_rate
-    df["Proposed_SC"] = df["Simulated_Proposed_Stockout"] * df["sell_price"] * s_rate
-    df["Proposed_TC"] = df["Proposed_HC"] + df["Proposed_SC"]
-
-    bl_svc = (df["Simulated_Baseline_Stockout"] < 0.5).mean()
-    pr_svc = (df["Simulated_Proposed_Stockout"] < 0.5).mean()
-
-    return {
-        "Baseline SL":      bl_svc * 100,
-        "Proposed SL":      pr_svc * 100,
-        "Baseline Cost":    df["Baseline_TC"].sum(),
-        "Proposed Cost":    df["Proposed_TC"].sum(),
-        "Net Savings":      df["Baseline_TC"].sum() - df["Proposed_TC"].sum(),
-        "Cost Reduction %": (df["Baseline_TC"].sum() - df["Proposed_TC"].sum()) / max(df["Baseline_TC"].sum(), 1e-9) * 100,
-        "Stockout Prob":    1.0 - pr_svc,
-        "Avg Shortfall":    df["Simulated_Proposed_Stockout"].mean() * df["sell_price"].mean() * s_rate
-    }
-
-
-def render():
-    st.markdown('<div class="cog-title">Scenario Simulator</div>', unsafe_allow_html=True)
-    st.markdown('<div style="color:var(--text-muted);font-size:14px;margin-bottom:24px">Adjust cost structures, lead times, and confidence targets to run live business simulations.</div>', unsafe_allow_html=True)
-
-    df = load_business_data()
-
-    col1, col2, col3 = st.columns(3)
-    holding_rate  = col1.slider("Holding Cost Rate (%)", 1, 20, 5) / 100
-    stockout_rate = col2.slider("Stockout Penalty Rate (%)", 10, 150, 40) / 100
-    confidence    = col3.slider("Target Confidence Level (%)", 50, 99, 90, step=5)
-
-    col4, col5 = st.columns(2)
-    lead_time     = col4.slider("Replenishment Lead Time (days)", 1, 14, 1)
-    volatility    = col5.slider("Demand Volatility Multiplier", 0.5, 2.0, 1.0, step=0.1)
-
-    kpis = _compute_kpis(df, holding_rate, stockout_rate, confidence, lead_time, volatility)
-
-    p_stockout = kpis["Stockout Prob"]
-    avg_shortfall = kpis["Avg Shortfall"]
-    
-    st.markdown(f"""
-<div style="
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 28px;
-">
-  <div style="background:var(--red-dim);border:1px solid var(--border);
-    border-radius:10px;padding:20px 24px">
-    <div style="font-size:30px;font-weight:600;color:var(--red-alert);letter-spacing:-0.3px">
-      {p_stockout:.1%}
-    </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
-      Probability of stockout<br>under current parameters
-    </div>
-  </div>
-  <div style="background:var(--amber-dim);border:1px solid var(--border);
-    border-radius:10px;padding:20px 24px">
-    <div style="font-size:30px;font-weight:600;color:var(--amber-warn);letter-spacing:-0.3px">
-      ${kpis['Net Savings']/1000:,.1f}k
-    </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
-      Projected net savings<br>vs baseline
-    </div>
-  </div>
-  <div style="background:var(--green-dim);border:1px solid var(--border);
-    border-radius:10px;padding:20px 24px">
-    <div style="font-size:30px;font-weight:600;color:var(--green-safe);letter-spacing:-0.3px">
-      {kpis['Proposed SL']:.1f}%
-    </div>
-    <div style="font-size:13px;color:var(--text-secondary);margin-top:6px">
-      Simulated service level<br>with risk-aware policy
-    </div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
-
-    # ─── Sweep chart – holding rate ───────────────────────────────────────────
-    st.markdown(section_header("Sensitivity Analysis"), unsafe_allow_html=True)
-    h_range = np.arange(0.01, 0.21, 0.01)
-    savings_curve = [_compute_kpis(df, h, stockout_rate, confidence, lead_time, volatility)["Net Savings"] for h in h_range]
-    
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=(h_range * 100).tolist(), y=savings_curve,
-        mode="lines+markers", line=dict(color="#4F958F", width=2.5),
-        fill='tozeroy', fillcolor='rgba(79,149,143,0.1)'
-    ))
-    fig.add_hline(y=0, line_dash="dash", line_color="#C4645C", annotation_text="Break-even")
-    fig = apply_cognify_theme(fig, "Net Savings vs Holding Cost Rate")
-    fig.update_layout(height=320, xaxis_title="Holding Cost Rate (%)", yaxis_title="Net Savings ($)")
-    st.plotly_chart(fig, use_container_width=True)
-
-    st.markdown(insight_box(
-        f"In most simulated demand scenarios, the risk-aware policy is sufficient. "
-        f"In scenarios where stockouts do occur, you face a potential shortfall averaging <strong style='color:var(--red-alert)'>${avg_shortfall:,.0f}</strong>. "
-        f"Deploying the intelligent policy at these parameters generates <strong style='color:var(--green-safe)'>${kpis['Net Savings']:,.0f}</strong> in savings.",
-        icon="dice"
-    ), unsafe_allow_html=True)
+    left, right = st.columns(2, gap="large")
+    with left:
+        heading("Service against stock", "Higher and further left is better: more demand met with less money tied up.")
+        st.plotly_chart(charts.frontier(frontier(policy, shift / 100), ours), width="stretch", config={"displayModeBar": False})
+    with right:
+        heading("Where the cost comes from", f"Over {ours['days']} days at your settings.")
+        st.plotly_chart(charts.cost_bars(res), width="stretch", config={"displayModeBar": False})
+    if saved < 0:
+        note("At these settings the textbook method is cheaper. That tends to happen when demand falls well short of the "
+             "forecast, or when the target is set far from what the costs call for.")

@@ -1,0 +1,10 @@
+.git
+**/__pycache__
+**/.DS_Store
+.pytest_cache
+data
+docs
+models
+outputs
+src
+tests

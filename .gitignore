@@ -30,3 +30,8 @@ env/
 # IDEs
 .vscode/
 .idea/
+
+# Raw M5 download and local caches (python -m cognify.pipeline download)
+data/raw/
+data/cache/
+.pytest_cache/

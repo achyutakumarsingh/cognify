@@ -1,166 +1,167 @@
-# Supply Chain Decision Intelligence Platform
+# Cognify
 
-> **Final Submission for Hackathon Round 2**
+Cognify decides how much of each product a store should order. It forecasts demand, measures how wrong that forecast
+tends to be, and orders enough to stay in stock as often as the costs justify.
 
-An enterprise-ready AI decision-support system that goes beyond traditional point forecasting. This platform predicts product demand, quantifies uncertainty with statistically calibrated confidence intervals, evaluates risk levels, and provides actionable inventory recommendations driven by business impact simulations.
+It runs on the public [M5 dataset](https://www.kaggle.com/competitions/m5-forecasting-accuracy): five years of daily
+Walmart sales for 3,049 products in 10 stores.
 
----
+![Landing page with an interactive forecast of one real product](docs/landing.jpg)
 
-## 🏗️ Project Architecture Diagram
+## Results
 
-```mermaid
-flowchart TD
-    subgraph Data Layer
-        A[Raw M5 Dataset] --> B[Feature Engineering & Processing]
-    end
-    
-    subgraph AI Forecasting Engine
-        B --> C[XGBoost Point Forecast]
-    end
-    
-    subgraph Uncertainty Engine
-        C --> D[Quantile Regression]
-        C --> E[Split Conformal Prediction]
-    end
-    
-    subgraph Calibration & Evaluation
-        D -.-> F[Calibration Analysis]
-        E -.-> F
-    end
-    
-    subgraph Decision Intelligence
-        E --> G[Risk Classification Engine]
-        G --> H[Inventory Simulation Engine]
-    end
-    
-    subgraph Executive Dashboard
-        H --> I[Streamlit Web Application]
-    end
+Measured on 29 February to 22 May 2016. Every forecast came from models that had seen no sale after the day it was made.
+The comparison is the usual textbook method, a four-week moving average plus safety stock, given the same costs and
+delivery times.
 
-    classDef default fill:#1e1b4b,stroke:#4f46e5,stroke-width:2px,color:#e0e7ff;
-    classDef highlight fill:#4f46e5,stroke:#a5b4fc,stroke-width:2px,color:#ffffff;
-    
-    class I highlight;
+| | Cognify | Textbook method |
+|---|---|---|
+| Inventory cost over 70 days | **$191K** | $242K |
+| Demand met from stock | **99.0%** | 97.1% |
+| Stayed in stock when promised 90% | **90.3%** | 87.8% |
+| Stayed in stock when promised 95% | **95.2%** | 90.8% |
+| Forecast error on 10-day totals | **29.5%** | 33.1% |
+
+- **Cost is 21.2% lower.** Cognify holds 11% more stock and misses 65% fewer sales.
+- **At the same service level it needs 19.8% less stock**, so the gain is not just from holding more.
+- **It still wins if the textbook method gets its best safety level in hindsight**, by 18.4%.
+- **The saving held in all 12 cost settings tested**, from 9.4% to 43.1%, and in all 10 stores and 3 categories.
+- **It is unlikely to be luck in the choice of products:** resampling them gives 19% to 23%.
+
+When money is short, Cognify lowers the in-stock target for every product by the same amount. On past weeks with half the
+budget, that lost 35% less in sales than cutting every order equally, and 56% less than filling the biggest risks first.
+(Opening stock was random, sales were real.)
+
+![Orders page with a budget set](docs/orders.jpg)
+
+### What the machine learning adds
+
+An earlier version used one model, trained once, and a four-number formula for uncertainty. It cost $217K on the same
+weeks. The design below was chosen on the 12 weeks before the test, then scored on the test weeks:
+
+| Design, on the 12 weeks used to choose | Cost | Error on 10-day totals |
+|---|---|---|
+| Textbook method | $252K | 36.5% |
+| Trees only, version 1's uncertainty formula | $209K | 32.3% |
+| Trees only, learned uncertainty | $195K | 32.3% |
+| **Four models combined, learned uncertainty** | **$192K** | **31.9%** |
+| The same plus two classic methods | $194K | 32.9% |
+
+- **Learning the uncertainty matters most.** On the test weeks, going back to the formula would raise the cost from $191K
+  to $206K.
+- **The neural networks hold their own against the trees**, reading raw sales with no prepared averages. On 10-day error
+  the recurrent network does best and matches the combination. On deviance, which punishes being badly wrong about slow
+  sellers, the trees are better, and the combination beats every single model by at least 2%.
+- **Forecasts can only improve so far.** Daily sales of single products are mostly chance: the best error is 11% below a
+  four-week average.
+
+### What these results do not show
+
+- **Sales are not demand.** When a shelf was empty, M5 shows zero sales, so true demand is understated.
+- **Stock is simulated.** M5 has no inventory records. Orders were replayed against real sales, not tried in a store.
+- **Costs are assumptions:** 1% of price to hold a unit for a week, 40% of price for a missed sale, 3 days' delivery.
+- **Known prices.** Forecasts use the actual prices of the weeks ahead, which a retailer sets but an outsider would not know.
+- **Established products only.** 1,140 of the 30,490 product and store pairs were not on sale throughout and are left out.
+- **The test weeks were not new to the project.** The earlier version was scored on them too. No choice in this design used them.
+- **The demand range on the charts is cautious.** The "8 times in 10" band held 86% of the time.
+
+> **The first version of this project reported a 15.6% saving. That number was wrong**, because the model could see the
+> sales it was predicting. See [outputs/CORRECTIONS.md](outputs/CORRECTIONS.md).
+
+## Run it
+
+Needs Python 3.13. The dashboard uses saved results, so there is nothing to train or download.
+
+```bash
+pip install -r requirements.txt
 ```
 
----
-
-## 📦 Installation Guide
-
-### Prerequisites
-- **Python 3.9+**
-- macOS / Linux / Windows
-
-### Setup Instructions
-1. **Clone the repository** (if not already local)
-2. **Navigate to the project root:**
-   ```bash
-   cd MLProj
-   ```
-3. **Install all required dependencies:**
-   ```bash
-   pip3 install -r requirements.txt
-   ```
-   *Note: This will install Streamlit, Plotly, XGBoost, Pandas, and other required packages.*
-
----
-
-## 🚀 Deployment Instructions
-
-The entire system is consolidated into a single, interactive Streamlit application. No complex backend or database setup is required.
-
-To launch the platform locally:
 ```bash
 streamlit run app.py
 ```
-*The application will automatically open in your default web browser at **http://localhost:8501**.*
 
----
+Or with Docker:
 
-## ▶️ Demo Guide (For Judges)
-
-This application includes a **🚀 Guided Demo Mode** built directly into the main interface to walk judges through the entire end-to-end workflow in under 3 minutes.
-
-**How to run the demo:**
-1. Launch the application using the deployment instructions above.
-2. In the left sidebar navigation, check the box for **🚀 Guided Demo Mode**.
-3. A progress tracker will appear in the sidebar, and a prominent guidance banner will slide in at the top of the main area.
-4. Read the guidance tip for each page, explore the metrics, and click **Next Step ➡️** to proceed.
-5. The system will automatically walk you through:
-   - **Step 1:** Executive Overview (Financial cost reductions & ROI)
-   - **Step 2:** Risk & Operations (SKU triage & ERP actions)
-   - **Step 3:** Scenario Simulator (Live parameters sandbox)
-   - **Step 4:** Technical Engine (Model calibration validation)
-
----
-
-## 📖 User Guide
-
-The dashboard has been streamlined into exactly four sections designed to answer operational questions. Use the sidebar to navigate between them.
-
-| Page | Purpose & Features |
-|---|---|
-| **🏢 1. Executive Overview** | **Business executive view.** Displays top-line KPIs (Total Cost Savings, Service Level ▲, Penalty Mitigation Ratio) alongside risk distribution charts, an executive briefing, and a technical appendix documenting known limitations. |
-| **🔴 2. Risk & Operations** | **Planner operational tool.** Consolidates risk intelligence tables, product search/filters, and deep-dive forecast charts (with conformal interval bounds). Includes interactive simulated ERP triggers to approve purchase orders. |
-| **⚙️ 3. Scenario Simulator** | **Interactive cost sandbox.** Adjust holding costs, stockout penalties, confidence thresholds, lead times, and volatility levels. Features dynamic inventory calculations that update expected costs and service levels on the fly. |
-| **🧠 4. Technical Engine** | **Model validator for technical judges.** Combines point forecast residual analyses, conformal prediction vs. quantile regression comparisons, calibration reliability curves, and global XGBoost feature gains. |
-
----
-
-## 📁 Repository Structure
-
-```text
-MLProj/
-├── app.py                    # Main Streamlit Application Entry Point
-├── Dockerfile                # Deployment container configuration
-├── Procfile                  # Startup configuration for PaaS (Heroku/Render)
-├── requirements.txt          # Python Dependency List
-├── README.md                 # Project Documentation (This File)
-├── outputs/                  # Artifacts & Persisted Data
-│   ├── submission/           # Hackathon deliverables (Pitch deck, demo script, critique)
-│   ├── simulation/           # Parquet files for dashboard consumption
-│   ├── reports/              # JSON KPI metrics & summaries
-│   └── predictions/          # Model forecasts & uncertainty bounds
-│
-├── dashboard/                # UI Presentation Layer (Stage 8)
-│   ├── data_loader.py        # Centralized cached data loading
-│   ├── components/
-│   │   └── ui.py             # Reusable UI primitives (KPI cards, styling)
-│   └── pages/                # Streamlit individual page modules
-│       ├── p1_executive_overview.py
-│       ├── p2_risk_operations.py
-│       ├── p3_scenario_simulator.py
-│       └── p4_technical_engine.py
-│
-└── src/                      # Core Machine Learning Pipeline
-    ├── data/                 # Stage 1-2: Loading, EDA, Preprocessing
-    ├── models/               # Stage 3: XGBoost Forecasting
-    ├── uncertainty/          # Stage 4: Quantile & Conformal Prediction
-    ├── evaluation/           # Stage 5: Calibration & Scoring
-    └── decision/             # Stage 6-7: Risk Triage & Financial Simulation
+```bash
+docker build -t cognify . && docker run -p 8501:8501 cognify
 ```
 
----
+The pages, the stock upload format and the terms are described in the [dashboard guide](README_DASHBOARD.md).
 
-## ✨ Application Quality & Engineering Practices
-- **Performance:** 100% of data loading is cached via `@st.cache_data` preventing redundant I/O.
-- **Modularity:** UI logic is cleanly separated into 4 distinct page modules.
-- **Robustness:** Handles missing data safely with graceful fallbacks.
-- **Enterprise UI:** Features a custom CSS injected design system (Inter typography, responsive layouts, glassmorphism elements, and intuitive risk color-coding).
+## How it works
 
----
+1. **Forecast four ways.** Each model predicts daily sales 1 to 28 days ahead for every product and store:
+   - gradient-boosted trees over 51 prepared inputs, trained on all products together;
+   - the same trees trained separately for each category;
+   - a dense neural network that reads the last 16 weeks of days and 52 weeks of totals;
+   - a recurrent neural network that walks through the last 52 weeks.
+2. **Retrain every four weeks**, on sales up to that day only, and combine the four with weights learned for each category
+   from forecasts that have already finished. Another model learns from the same finished forecasts how far off each new
+   one is likely to be. That is 90 trained models across 13 dates.
+3. **Size the buffer.** Each week, the last 12 finished forecasts are compared with what sold, by category and sales
+   volume. The stock target is the forecast plus the error that was exceeded only as often as the target
+   allows. This is split conformal prediction. It does not assume a bell curve, which slow sellers do not follow.
+4. **Choose the target.** The cost of a missed sale against the cost of holding a unit sets how often to stay in stock.
+5. **Order weekly**, up to the stock target, counting what is on hand and already on its way. With a budget, find the
+   highest shared target that fits it.
 
-## 📄 Hackathon Supporting Documentation
+## Reproduce the results
 
-The complete, formal white paper detailing the problem understanding, solution architecture, technical approach, mathematical calibration proofs, and business impact is compiled and available in PDF format:
+Uses about 1.1 GB of disk. The download is 50 MB and its checksum is verified. Training takes about 45 minutes on a MacBook Air
+(M4, 16 GB); keep it plugged in. If it stops, run the same command again and it continues.
 
-* **Download/View PDF:** [Supply Chain Decision Intelligence Solution PDF](outputs/submission/Supply_Chain_Decision_Intelligence_Solution.pdf)
+```bash
+pip install -r requirements-dev.txt
+```
 
-### PDF White Paper Outline:
-1. **Problem Understanding:** Highlighting the limits of point forecasts and benefits of calibrated uncertainty.
-2. **Proposed Solution:** Platform overview and components.
-3. **Technical Approach:** In-depth 8-stage engineering process with 6 embedded figures representing point forecasting, conformal calibration, risk classification, and financial cost comparisons.
-4. **Prototype Design:** User workflow walkthrough and dashboard page configurations.
-5. **Feasibility & Scalability:** Deployment analysis, O(1) inference updates, and maintenance costs.
-6. **Expected Business Impact:** Net cost savings (15.6%), service level increases (+8.9 pp), and a **5.6x Penalty Mitigation Ratio**.
-7. **Future Scope:** Roadmap for multi-echelon logistics, Reinforcement Learning dynamic alpha-tuning, and LLM Copilot integrations.
+```bash
+python -m cognify.pipeline download
+```
+
+```bash
+python -m cognify.pipeline all
+```
+
+This rewrites `artifacts/`, which is everything the dashboard reads. Settings are in `config/engine.yaml`. Neural network
+training on a GPU is not exactly repeatable, so expect small differences.
+
+Two optional steps show how the design was chosen:
+
+```bash
+python -m cognify.pipeline tune
+```
+
+```bash
+python -m cognify.pipeline choose
+```
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+The most important ones scramble every sale after a forecast date and check that nothing changes: the prepared inputs
+(`test_no_leakage.py`), the trees' training data (`test_trees.py`), the trained neural networks (`test_networks.py`), and
+the learned weights and uncertainty (`test_models.py`).
+
+## Layout
+
+```text
+app.py              Dashboard entry point
+cognify/            The models and everything computed from them
+  features.py         Prepared inputs for the trees
+  model.py, deep.py   Trees and neural networks
+  contest.py          Trains every model on the four-week schedule
+  ensemble.py         Learns how much each model counts
+  uncertainty.py      Learns how far off each forecast is likely to be
+  conformal.py        Turns that into stock levels with a checked chance of being enough
+  explain.py          Why a forecast is what it is
+  engine.py           Orders, budgets and replays, used by the app
+dashboard/          Pages, charts and styles
+artifacts/          Saved results the dashboard reads
+config/engine.yaml  Settings
+tests/              Tests
+src/, models/, outputs/, data/processed/, other config/ files
+                    The superseded first version, kept for the record
+```

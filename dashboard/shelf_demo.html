@@ -1,0 +1,23 @@
+<section class="demo" aria-label="Try it on a real product">
+  <header>
+    <div><p class="name" data-id="name"></p><p class="when" data-id="when"></p></div>
+    <button type="button" class="quiet" data-id="next">Another product</button>
+  </header>
+  <svg data-id="plot" role="img"></svg>
+  <p class="key"><span><i></i>Each dot is one way demand could go, all equally likely</span><span><i class="short"></i>Runs out</span></p>
+  <div class="ask">
+    <label for="sure"><span>How sure do you want to be?</span><output data-id="level"></output>
+      <input type="range" min="50" max="99" step="1" id="sure" data-id="sure"></label>
+  </div>
+  <div class="answer">
+    <p aria-live="polite"><span data-id="covers"></span> <strong data-id="result"></strong></p>
+    <button type="button" data-id="reveal"></button>
+  </div>
+  <div class="kept">
+    <p>How often that promise held, across <b data-id="total"></b> real cases</p>
+    <dl>
+      <dt>Cognify</dt><dd><span class="bar"><i class="ours" data-id="ours"></i><i class="goal"></i></span><b data-id="ours-n"></b></dd>
+      <dt>Moving average</dt><dd><span class="bar"><i class="rival" data-id="rival"></i><i class="goal"></i></span><b data-id="rival-n"></b></dd>
+    </dl>
+  </div>
+</section>

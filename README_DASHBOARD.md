@@ -1,60 +1,57 @@
-# Supply Chain Decision Intelligence Dashboard
+# Dashboard guide
 
-## Overview
-This is the final production dashboard for the **AI-Powered Supply Chain Decision Intelligence System**. It presents the complete 8-stage ML pipeline — from raw demand data to actionable inventory decisions — in a polished, interactive interface suitable for live hackathon demonstration.
+Start it with `streamlit run app.py`, then open http://localhost:8501. The first page explains the method on real products. **Take the tour** walks through the four pages.
 
-## Launch Instructions
-```bash
-# From the project root directory:
-streamlit run app.py
-```
-The dashboard will open at **http://localhost:8501**.
-
-## Pages
-| Page | Description |
+| Page | What it answers |
 |---|---|
-| 🏢 Executive Overview | KPI cards, risk distribution, cost comparison |
-| 📈 Demand Forecasting | Actual vs forecast, residuals, feature importance |
-| 🎯 Uncertainty Analysis | Conformal vs Quantile intervals, confidence slider |
-| 📐 Calibration Dashboard | Reliability diagrams, coverage by segment |
-| ⚠️ Risk Intelligence | Risk scores, root causes, sortable risk table |
-| 💰 Business Impact | KPI comparison, financial simulation, scenario results |
-| 🔬 Scenario Simulator | Interactive cost/confidence parameter adjustment |
-| 🔍 Product Drill-Down | Per-product forecast + risk + recommendation |
-| 💬 Explainability | Plain-English explanation of every recommendation |
-| ▶️ Demo Mode | Guided 3-minute end-to-end demo for judges |
+| Overview | How many products will run out if nothing is ordered today, and what the ordering method was worth in testing |
+| Orders | What to order today, product by product, and why, with or without a budget |
+| Simulator | What happens to cost and service with other delivery times, order cycles, costs or demand |
+| Evidence | Whether the promises were kept, how each model did, what drives them, and the limits of the method |
 
-## Requirements
-```bash
-pip3 install -r requirements.txt
+## Using your own stock levels
+
+M5 has no stock records, so the app starts from simulated stock. On the Orders page, open **Use your own stock levels**
+and upload a CSV. Exports that use semicolons or tabs also work:
+
+```csv
+item_id,store_id,on_hand,on_order
+FOODS_3_090,CA_3,120,0
+HOBBIES_1_354,TX_3,40,24
 ```
 
-## Project Structure
-```
-MLProj/
-├── app.py                    # Streamlit entry point
-├── dashboard/
-│   ├── data_loader.py        # Cached data access layer
-│   ├── components/
-│   │   └── ui.py             # Reusable UI primitives
-│   └── pages/
-│       ├── p1_executive_overview.py
-│       ├── p2_demand_forecasting.py
-│       ├── p3_uncertainty_analysis.py
-│       ├── p4_calibration_dashboard.py
-│       ├── p5_risk_intelligence.py
-│       ├── p6_business_impact.py
-│       ├── p7_scenario_simulator.py
-│       ├── p8_product_drilldown.py
-│       ├── p9_explainability.py
-│       └── p10_demo_mode.py
-├── src/                      # ML pipeline source code (Stages 1-7)
-├── config/                   # YAML configuration files
-└── outputs/                  # Generated artifacts and reports
-```
+- `on_order` is optional and counts as zero when it is missing.
+- Rows with an unknown product, or stock that is negative or not a number, are skipped and the app says how many.
+- Products you leave out keep their simulated stock.
+- The file is used only in your browser session and is not saved.
 
-## Demo Instructions (For Judges)
-1. Launch the app: `streamlit run app.py`
-2. Navigate to **▶️ Demo Mode** in the sidebar
-3. Click **▶ Run Demo** for a guided 3-minute walkthrough
-4. Use the sidebar to explore any specific page in detail
+## Working to a budget
+
+Turn on **Limit today's spend** on the Orders page and enter an amount. Cognify finds the highest in-stock target that
+fits, the same one for every product, so the money goes where running out is likeliest. The chart shows what a larger or
+smaller budget would leave at risk.
+
+Orders are valued at selling price, because M5 has no purchase costs. If you know your margin, scale the budget to match.
+
+## Approving orders
+
+Tick rows, change quantities if needed, then approve. Approved orders are kept for the session only, so download the
+CSV before you leave. Quantities you set by hand are kept when you approve the whole list again. The app does not send orders anywhere.
+
+## Why a forecast is what it is
+
+On the Orders page, open **One product**. **What moves this forecast** shows how far each reason, such as price, trend or
+holidays, pushes it above or below the product's recent average. It explains the tree model, which is one of the four
+models combined, so read it as a guide to the forecast and not an exact breakdown.
+
+## What the terms mean
+
+- **Chance of running out**: how likely demand is to exceed the stock on hand and on order before the *next* order
+  could arrive, if nothing is ordered today.
+- **Sales at risk**: the average value of sales missed over that time if nothing is ordered.
+- **High risk**: more likely than not to run out. **Medium risk**: a 20% to 50% chance.
+- **In-stock target**: how often stock should last until the next delivery. It is worked out from two costs, missing a
+  sale and holding a unit, unless you set it yourself.
+- **Textbook method**: a four-week moving average plus safety stock based on a bell curve.
+- **Deviance**: a measure of forecast error that suits products with many zero-sale days. Lower is better. Unlike the
+  average miss, it cannot be improved by always forecasting low.

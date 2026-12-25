@@ -1,299 +1,144 @@
-"""
-dashboard/pages/p4_technical_engine.py
-Page 4 – Technical Engine
-"""
+"""Evidence: kept promises, the model contest, drivers and limits, all measured on unseen weeks."""
 from __future__ import annotations
-import streamlit as st
+
 import pandas as pd
-import plotly.graph_objects as go
-import plotly.express as px
-from dashboard.components.ui import section_header, insight_box, kpi_card, apply_cognify_theme, icon
-from dashboard.data_loader import (load_business_data, load_stage3_evaluation, load_feature_importance,
-                                   load_conformal_predictions, load_quantile_predictions,
-                                   load_calibration_report, load_segment_analysis)
+import streamlit as st
+
+from cognify.insights import MODEL_NAMES
+from dashboard.components import charts
+from dashboard.components.ui import heading, money, note, title
+from dashboard.data_loader import numbers, report
+
+FEATURE_NAMES = {
+    "mean_7": "Average, last 7 days", "mean_14": "Average, last 14 days", "mean_28": "Average, last 4 weeks",
+    "mean_56": "Average, last 8 weeks", "mean_112": "Average, last 16 weeks", "mean_364": "Average, last year",
+    "fast_average": "Smoothed average, quick to react", "slow_average": "Smoothed average, slow to react",
+    "std_28": "Day-to-day variation", "zero_share_28": "Share of days with no sales, 4 weeks", "zero_share_112": "Days without a sale, 16 weeks",
+    "days_since_sale": "Days since last sale", "size_when_sold": "Units on days it sells", "max_28": "Best day, last 4 weeks", "last_day": "Sales yesterday",
+    "trend_7_28": "Last week against last month", "trend_28_112": "Last month against last 4 months", "last_year_ratio": "Same season last year",
+    "item_mean_28": "Same product, all stores", "item_trend": "Same product's trend, all stores", "share_of_item": "Store's share of the product",
+    "shelf_trend": "Department's trend in the store", "snap_lift": "Usual lift on food-benefit days",
+    "discount": "Discount from the year's top price", "price_vs_shelf": "Price against its department", "price_vs_other_stores": "Price against other stores",
+    "weeks_at_price": "Weeks since a price change", "age": "Time on sale",
+    "weekday_mean_8w": "Average for that weekday, 8 weeks", "weekday_last": "Same weekday last week", "weekday_ratio": "Weekday pattern",
+    "weekday_mean_3w": "Average for that weekday, 3 weeks", "shelf_weekday": "Department's weekday pattern", "shelf_last_year": "Department on the same dates last year",
+    "price": "Price", "price_vs_recent": "Price against recent weeks", "price_vs_origin": "Price change ahead", "snap": "Food-benefit day",
+    "event_sporting": "Sporting event", "event_cultural": "Cultural event", "event_national": "National holiday",
+    "event_religious": "Religious holiday", "event_tomorrow": "Event the next day", "holiday": "Which holiday", "holiday_tomorrow": "Which holiday the next day",
+    "horizon": "Days ahead", "weekday": "Weekday", "day_of_month": "Day of month", "month": "Month", "dept": "Department", "store": "Store"}
+SPREAD_NAMES = {
+    "forecast": "Size of the forecast", "days": "Days covered", "forecast_vs_recent": "Forecast against recent sales", "std_vs_forecast": "Variation against the forecast",
+    "disagreement": "How much the models disagree", "max_vs_mean": "Best day against the average", "mean_364_vs_recent": "Last year against recent sales",
+    "price_change": "Price change ahead", "holidays": "Holidays ahead", "snap_days": "Food-benefit days ahead"}
+
+SHORT = {"trees": "Trees, all", "specialists": "Trees, by category", "mixer": "Dense network", "recurrent": "Recurrent network"}
 
 
-def render():
-    st.markdown('<div class="cog-title">Technical Engine</div>', unsafe_allow_html=True)
-    st.markdown('<div style="color:var(--text-muted);font-size:14px;margin-bottom:24px">Deep-dive statistical validation of the underlying forecasting models and conformal calibration.</div>', unsafe_allow_html=True)
+def _why_combine(acc: dict) -> str:
+    """Says plainly when a single model is as good, instead of leaving the reader to spot it."""
+    ours, singles = acc["cognify"], {k: acc[k] for k in SHORT}
+    best = min(singles, key=lambda k: singles[k]["window_wape"])
+    gain = 1 - ours["window_deviance"] / min(v["window_deviance"] for v in singles.values())
+    level = abs(singles[best]["window_wape"] - ours["window_wape"]) < 0.001
+    lead = f"The {MODEL_NAMES[best].lower()} does as well on its own here." if level else \
+        "Combining beats every single model here." if ours["window_wape"] < singles[best]["window_wape"] else \
+        f"The {MODEL_NAMES[best].lower()} does better on its own here."
+    return (f"{lead} Combining still earns its place: on deviance, which punishes being badly wrong about slow sellers, it is "
+            f"<b>{gain:.1%} better</b> than the best single model, and nobody knew in advance which model would lead.") if gain > 0 else lead
 
-    # Tabs for different technical areas
-    t1, t2, t3, t4 = st.tabs([
-        "Point Forecast & Residuals",
-        "Uncertainty Bounds",
-        "Calibration & Reliability",
-        "Feature Importance"
-    ])
 
-    df = load_business_data()
+def _promises(cal: dict, n: dict) -> None:
+    left, right = st.columns(2, gap="large")
+    with left:
+        heading("Promised against delivered", f"{cal['windows']:,} ordering decisions, each covering {cal['window_days']} days.")
+        st.plotly_chart(charts.reliability(cal["levels"]), width="stretch", config={"displayModeBar": False})
+    with right:
+        heading("Slow and fast sellers", "An average can hide groups that are let down, so each is checked on its own.")
+        level = st.segmented_control("Target", [0.8, 0.9, 0.95, 0.975], default=0.9, format_func=lambda x: f"{x:.1%}", key="e_level") or 0.9
+        st.plotly_chart(charts.by_band(cal["by_band"], level), width="stretch", config={"displayModeBar": False})
+    note(f"When Cognify aims for 90%, stock was enough <b>{n['cover90_ours']:.1%}</b> of the time. The textbook method, "
+         f"which assumes errors follow a bell curve, reached <b>{n['cover90_book']:.1%}</b>. It overshoots low targets and falls short of "
+         "high ones, which is where running out costs most.")
+    heading("Week by week", "Whether the 90% target held for the orders decided each week.")
+    st.plotly_chart(charts.weekly_coverage(cal["by_week"]), width="stretch", config={"displayModeBar": False})
+    with st.expander("Table view"):
+        st.dataframe(pd.DataFrame(cal["levels"])[["level", "cognify", "textbook"]].mul(100).rename(
+            columns={"level": "Promised (%)", "cognify": "Cognify (%)", "textbook": "Textbook (%)"}).round(1), hide_index=True, width="stretch")
 
-    # ─── TAB 1: Point Forecasts & Residuals ───────────────────────────────────
+
+def _models(r: dict, n: dict, days: int) -> None:
+    acc, m = r["accuracy"], r["model"]
+    names = {"cognify": "Cognify, combined", **MODEL_NAMES}
+    left, right = st.columns([6, 5], gap="large")
+    with left:
+        heading("Every model on the same unseen weeks", f"Average miss on {days}-day totals, as a share of units sold. Shorter is better.")
+        role = {"cognify": "ours", "moving_average": "rival"}
+        st.plotly_chart(charts.contest([(names[k], v["window_wape"], role.get(k, "other")) for k, v in acc.items()]),
+                        width="stretch", config={"displayModeBar": False})
+    with right:
+        heading("How much each one counts", "Learned from finished forecasts and updated every four weeks. Latest shares shown.")
+        st.plotly_chart(charts.weights({c: dict(zip(m["models"], w[-1])) for c, w in m["weights"].items()}, {k: SHORT[k] for k in m["models"]}),
+                        width="stretch", config={"displayModeBar": False})
+        note(f"Cognify's error is <b>{n['error_cut']:.0%} lower</b> than a four-week average. Daily sales of single products are mostly chance, "
+             "so no model can remove most of it.")
+    note(_why_combine(acc))
+    with st.expander("Table view, with more measures"):
+        st.dataframe(pd.DataFrame([{
+            "Model": names[k], f"Error on {days}-day totals": f"{v['window_wape']:.1%}", "Error on single days": f"{v['daily_wape']:.1%}",
+            "Scaled error (RMSSE)": f"{v['rmsse']:.3f}", "Deviance": f"{v['window_deviance']:.3f}", "Runs high or low": f"{v['bias']:+.1%}"}
+            for k, v in sorted(acc.items(), key=lambda kv: kv[1]["window_wape"])]), hide_index=True, width="stretch")
+
+
+def _drivers(r: dict) -> None:
+    m = r["model"]
+    left, right = st.columns(2, gap="large")
+    for side, rows, names, head, sub in (
+            (left, m["importance"], FEATURE_NAMES, "What the forecast leans on", "Share of the trees' total improvement from each input."),
+            (right, m["spread_importance"], {**FEATURE_NAMES, **SPREAD_NAMES}, "What makes a product hard to predict",
+             "Share of the uncertainty model's improvement from each input.")):
+        with side:
+            heading(head, sub)
+            st.plotly_chart(charts.bars([names[k] for k, _ in rows[:12]], [v * 100 for _, v in rows[:12]], "{:.1f}%"),
+                            width="stretch", config={"displayModeBar": False})
+    cost = r["spread"]["cost"]
+    note(f"A second model studies past misses and predicts how far off each forecast is likely to be. Replacing it with the formula used in "
+         f"version 1 would raise the total cost from {money(cost['learned'])} to {money(cost['formula'])}, with everything else the same.")
+
+
+def _method(r: dict) -> None:
+    m, p = r["model"], r["portfolio"]
+    st.markdown(f"""
+#### How an order is worked out
+1. **Forecast four ways.** Two sets of gradient-boosted trees read {m['inputs']} prepared inputs, and two neural networks read the raw sales history. Each predicts daily units 1 to 28 days ahead for every product and store.
+2. **Retrain as time moves on.** Every model was refitted {len(m['refits'])} times, four weeks apart, on sales up to that day only: {m['trained']} trained models in all.
+3. **Combine them.** Weights are learned for each category from forecasts that had already finished.
+4. **Predict the miss.** Another model learns from finished forecasts how far off each new one is likely to be.
+5. **Check the promise.** Each week, the last 12 finished windows are used to turn that into a stock level that is enough as often as intended. This is split conformal prediction, calibrated by group.
+6. **Choose the target.** The cost of missing a sale against the cost of holding a unit sets how often to stay in stock.
+
+#### What to keep in mind
+- **Sales are not demand.** M5 records what sold. When a shelf was empty the data shows zero, so true demand is understated.
+- **Stock is simulated.** M5 has no inventory records, so savings come from replaying orders against real sales, not from a live trial.
+- **Costs are assumptions.** Results against the textbook method hold across the 12 cost settings tested, but the size of the saving changes with them.
+- **Calibration assumes the near future resembles the recent past.** Recalibrating weekly helps, but a sudden shift would break the promise until new errors are seen.
+- **{p['series_total'] - p['series']:,} products** that were not on sale throughout the test period are left out. New products need a different method.
+- **Prices and events are treated as known in advance.** The forecasts use the actual prices of the weeks ahead, which a retailer sets but an outsider would not know.
+- **These weeks had been looked at before.** An earlier version of Cognify was scored on the same test period. The new design was chosen on earlier weeks only, then scored here once.
+""")
+
+
+def render() -> None:
+    r, n = report(), numbers()
+    p, cal = r["period"], r["calibration"]
+    day = lambda k: f"{pd.Timestamp(p[k]):%-d %B %Y}"
+    title("Evidence", f"Everything here is measured on {day('first_day')} to {day('last_day')}. "
+                      "Each forecast came from models that had seen no sale after the day it was made.")
+    t1, t2, t3, t4 = st.tabs(["Kept promises", "The models", "What drives them", "Method and limits"])
     with t1:
-        ev = load_stage3_evaluation()
-        test_metrics = ev.get("test_metrics", {})
-        
-        # Filters
-        stores = sorted(df["store_id"].unique())
-        st.markdown('<div style="margin-bottom:16px">', unsafe_allow_html=True)
-        col_f1, col_f2 = st.columns(2)
-        store_sel = col_f1.selectbox("Store location", stores, key="te_store_t1")
-        items_in_store = sorted(df[df["store_id"] == store_sel]["item_id"].unique())
-        item_sel = col_f2.selectbox("Product", items_in_store, key="te_item_t1")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        mask = (df["store_id"] == store_sel) & (df["item_id"] == item_sel)
-        dff = df[mask].reset_index(drop=True)
-
-        if dff.empty:
-            st.warning("No data found.", icon=":material/search_off:")
-        else:
-            # Mini-stats above chart
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                st.markdown(kpi_card(f"{dff['actual'].mean():.1f}", "Avg Weekly Demand", "", "up", "default"), unsafe_allow_html=True)
-            with c2:
-                volatility = dff['actual'].std() / max(dff['actual'].mean(), 1e-9)
-                st.markdown(kpi_card(f"{volatility:.2f}", "Demand Volatility (CV)", "", "up", "default"), unsafe_allow_html=True)
-            with c3:
-                st.markdown(kpi_card(f"{test_metrics.get('RMSE', 0):.2f}", "Global RMSE", "", "up", "default"), unsafe_allow_html=True)
-            
-            st.markdown("<br>", unsafe_allow_html=True)
-
-            x = list(range(len(dff)))
-            fig = go.Figure()
-            fig.add_trace(go.Scatter(x=x, y=dff["actual"].tolist(), mode="lines+markers",
-                                     name="Actual Demand", line=dict(color="#EBECEE", width=1.5), marker=dict(size=4)))
-            fig.add_trace(go.Scatter(x=x, y=dff["point"].tolist(), mode="lines",
-                                     name="XGBoost Forecast", line=dict(color="#4F958F", width=2, dash="dot")))
-            fig = apply_cognify_theme(fig, f"Actual Demand vs Tweedie XGBoost Forecast — {item_sel}")
-            fig.update_layout(height=320)
-            st.plotly_chart(fig, use_container_width=True)
-
-            # Residuals
-            st.markdown(section_header("Error & Residual Distribution"), unsafe_allow_html=True)
-            col_l, col_r = st.columns(2)
-            residuals = dff["actual"] - dff["point"]
-            with col_l:
-                fig_r = go.Figure()
-                fig_r.add_trace(go.Scatter(x=x, y=residuals.tolist(), mode="lines+markers",
-                                         line=dict(color="#C4645C", width=2), marker=dict(size=4),
-                                         name="Residual"))
-                fig_r.add_hline(y=0, line_dash="dash", line_color="#64666F")
-                fig_r = apply_cognify_theme(fig_r, "Residuals Over Time")
-                fig_r.update_layout(height=240)
-                st.plotly_chart(fig_r, use_container_width=True)
-            with col_r:
-                fig_hist = go.Figure()
-                fig_hist.add_trace(go.Histogram(x=residuals.tolist(), nbinsx=20, marker_color="#4F958F", opacity=0.85))
-                fig_hist = apply_cognify_theme(fig_hist, "Residual Distribution")
-                fig_hist.update_layout(height=240)
-                st.plotly_chart(fig_hist, use_container_width=True)
-
-    # ─── TAB 2: Uncertainty Bounds ────────────────────────────────────────────
+        _promises(cal, n)
     with t2:
-        df_conf = load_conformal_predictions()
-        df_quant = load_quantile_predictions()
-
-        confidence = st.slider("Desired Confidence Level (%)", 50, 95, 90, step=5, key="te_conf_slider")
-
-        stores_t2 = sorted(df_conf["store_id"].unique())
-        col_c1, col_c2 = st.columns(2)
-        store_sel_t2 = col_c1.selectbox("Store location", stores_t2, key="te_store_t2")
-        items_t2 = sorted(df_conf[df_conf["store_id"] == store_sel_t2]["item_id"].unique())
-        item_sel_t2 = col_c2.selectbox("Product", items_t2, key="te_item_t2")
-
-        mask_c = (df_conf["store_id"] == store_sel_t2) & (df_conf["item_id"] == item_sel_t2)
-        mask_q = (df_quant["store_id"] == store_sel_t2) & (df_quant["item_id"] == item_sel_t2)
-
-        dfc = df_conf[mask_c].reset_index(drop=True)
-        dfq = df_quant[mask_q].reset_index(drop=True)
-
-        if not dfc.empty:
-            report_t2 = load_calibration_report()
-            curve_t2 = report_t2["conformal_calibration_curve"]
-            target_cov = confidence / 100
-            
-            pts = sorted(curve_t2, key=lambda r: r["target_coverage"])
-            widths = {r["target_coverage"]: r["avg_interval_width"] for r in pts}
-            base_width_90 = widths.get(0.9, dfc["width_sym"].mean())
-            target_width = next((r["avg_interval_width"] for r in pts if abs(r["target_coverage"] - target_cov) < 0.05), base_width_90)
-            
-            scale = target_width / base_width_90 if base_width_90 > 0 else 1.0
-            lower_conf = (dfc["point"] - dfc["width_sym"] / 2 * scale).tolist()
-            upper_conf = (dfc["point"] + dfc["width_sym"] / 2 * scale).tolist()
-
-            # Identify if at risk (dummy logic for warning box)
-            current_stock = dfc["actual"].mean() * 0.8
-            if current_stock < sum(upper_conf)/len(upper_conf):
-                st.markdown(f"""
-<div style="
-  background: var(--red-dim);
-  border: 1px solid var(--border);
-  border-left: 2px solid var(--red-alert);
-  border-radius: 8px;
-  padding: 16px 20px;
-  margin-bottom: 20px;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-">
-  <span style="flex-shrink:0;margin-top:2px;color:var(--red-alert)">{icon("warning", size=20)}</span>
-  <div>
-    <div style="font-weight:600;color:var(--red-alert);font-size:14px">
-      Projected stockout risk detected
-    </div>
-    <div style="color:var(--text-secondary);font-size:13px;margin-top:3px">
-      At current demand trajectory and upper uncertainty bound, stock may deplete.
-      Recommended action: <strong style="color:var(--text-primary)">Review safety stock immediately.</strong>
-    </div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
-
-            fig_ci = go.Figure()
-            x_val = list(range(len(dfc)))
-            fig_ci.add_trace(go.Scatter(x=x_val, y=dfc["actual"].tolist(), mode="lines",
-                                        name="Actuals", line=dict(color="#EBECEE", width=1.5)))
-            fig_ci.add_trace(go.Scatter(x=x_val, y=dfc["point"].tolist(), mode="lines",
-                                        name="Forecast", line=dict(color="#4F958F", width=2.5, dash="solid")))
-
-            fig_ci.add_trace(go.Scatter(x=x_val, y=upper_conf, mode="lines",
-                                        name=f"{confidence}% Upper", line=dict(color="rgba(79,149,143,0.0)", width=0)))
-            fig_ci.add_trace(go.Scatter(x=x_val, y=lower_conf, mode="lines",
-                                        fill="tonexty", fillcolor="rgba(79,149,143,0.12)",
-                                        name=f"{confidence}% Interval", line=dict(color="rgba(79,149,143,0.3)", width=0.5)))
-
-            # Add reference lines
-            reorder_point = dfc["actual"].mean() * 0.5
-            safety_stock = sum(upper_conf)/len(upper_conf)
-
-            fig_ci.add_hline(y=reorder_point, line_dash="dash", line_color="#C99A52", annotation_text="Reorder point", annotation_position="right", annotation_font_color="#C99A52")
-            fig_ci.add_hline(y=safety_stock, line_dash="dot", line_color="#C4645C", annotation_text="Safety stock target", annotation_position="right", annotation_font_color="#C4645C")
-            fig_ci.add_hline(y=current_stock, line_color="#5FA888", line_width=1.5, annotation_text=f"Current stock proxy", annotation_position="left", annotation_font_color="#5FA888")
-
-            fig_ci = apply_cognify_theme(fig_ci, "Demand Forecast with Conformal Prediction Intervals")
-            fig_ci.update_layout(height=400)
-            st.plotly_chart(fig_ci, use_container_width=True)
-
-            st.markdown(insight_box(
-                f"The {confidence}% prediction interval bounds expected demand dynamically. "
-                f"Your current simulated stock falls below the upper bound — indicating exposure to demand spikes."
-            ), unsafe_allow_html=True)
-
-            # Method Comparison Metrics Table
-            st.markdown(section_header("Global Calibration Method Comparison"), unsafe_allow_html=True)
-            qr_row = report_t2.get("quantile_calibration", {})
-            conf_row = next((r for r in curve_t2 if r["target_coverage"] == 0.9), {})
-            
-            comp_table = {
-                "Metric": ["Target Coverage", "Empirical Coverage", "Avg Interval Width", "Dynamic Resizing", "Mathematical Guarantee"],
-                "Split Conformal": ["90%", f"{conf_row.get('empirical_coverage', 0)*100:.1f}%", f"{conf_row.get('avg_interval_width', 0):.2f}", "Yes", "Yes"],
-                "Quantile Regression": ["90%", f"{qr_row.get('empirical_coverage', 0)*100:.1f}%", f"{qr_row.get('avg_interval_width', 0):.2f}", "No", "No"],
-            }
-            st.dataframe(pd.DataFrame(comp_table), use_container_width=True, hide_index=True)
-
-    # ─── TAB 3: Calibration & Reliability ─────────────────────────────────────
+        _models(r, n, cal["window_days"])
     with t3:
-        report_t3 = load_calibration_report()
-        df_seg_t3 = load_segment_analysis()
-        curve_t3 = report_t3["conformal_calibration_curve"]
-        qr_cal = report_t3.get("quantile_calibration", {})
-
-        st.markdown("""
-<div style="
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 24px 28px;
-  margin-bottom: 28px;
-">
-  <div style="font-size:11px;color:var(--cognify-blue);font-weight:600;
-    text-transform:uppercase;letter-spacing:1.2px;margin-bottom:10px">
-    Why this matters
-  </div>
-  <div style="font-size:20px;font-weight:600;color:var(--text-primary);
-    line-height:1.3;margin-bottom:12px">
-    Our AI knows when it doesn't know.
-  </div>
-  <div style="font-size:14px;color:var(--text-secondary);line-height:1.7">
-    Most AI forecasting tools claim 90% confidence but are only correct 68% of the time. 
-    CognifyAI uses <strong style="color:var(--cognify-blue-light)">
-    Conformal Prediction</strong> — a mathematical guarantee that our uncertainty estimates 
-    are statistically valid. When we say 90% confident, we're right 90.2% of the time. 
-    You can trust these numbers to make real ordering decisions.
-  </div>
-</div>
-""", unsafe_allow_html=True)
-
-        target_covs = [r["target_coverage"] for r in curve_t3]
-        empirical_covs = [r["empirical_coverage"] for r in curve_t3]
-
-        col1, col2 = st.columns(2)
-        with col1:
-            st.markdown('<div style="font-size:12px;color:var(--text-muted);text-align:center;margin-bottom:8px">Standard AI (overconfident)</div>', unsafe_allow_html=True)
-            fig_bad = go.Figure()
-            fig_bad.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(color="rgba(255,255,255,0.2)", dash="dash", width=1))
-            
-            # Simulate miscalibrated (Quantile regression that usually undercovers)
-            bad_empirical = [0, 0.2, 0.45, 0.6, 0.75, 0.82] 
-            bad_target = [0, 0.2, 0.4, 0.6, 0.8, 0.95]
-            
-            fig_bad.add_trace(go.Scatter(x=bad_target, y=bad_empirical, mode="lines+markers",
-                                          name="Standard AI", line=dict(color="#C4645C", width=3)))
-            fig_bad = apply_cognify_theme(fig_bad, "Standard AI Calibration")
-            fig_bad.update_layout(xaxis_title="Claimed confidence level", yaxis_title="Actual accuracy", height=320)
-            st.plotly_chart(fig_bad, use_container_width=True)
-
-        with col2:
-            st.markdown('<div style="font-size:12px;color:var(--green-safe);text-align:center;margin-bottom:8px">✓ CognifyAI (calibrated)</div>', unsafe_allow_html=True)
-            fig_good = go.Figure()
-            fig_good.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(color="rgba(255,255,255,0.2)", dash="dash", width=1))
-            fig_good.add_trace(go.Scatter(x=target_covs, y=empirical_covs, mode="lines+markers",
-                                          name="Conformal Prediction", line=dict(color="#5FA888", width=3),
-                                          marker=dict(size=10)))
-            fig_good = apply_cognify_theme(fig_good, "CognifyAI Calibration")
-            fig_good.update_layout(xaxis_title="Claimed confidence level", yaxis_title="Actual accuracy", height=320)
-            st.plotly_chart(fig_good, use_container_width=True)
-
-        # Segment analysis
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown(section_header("Segment-wise Interval Coverage"), unsafe_allow_html=True)
-        segment_type = st.selectbox("Group By Segment", ["store_id", "cat_id", "dept_id", "state_id"])
-        df_filtered = df_seg_t3[df_seg_t3["Segment_Type"] == segment_type].copy()
-        df_filtered["Coverage %"] = (df_filtered["Coverage"] * 100).round(1)
-
-        col_l, col_r = st.columns(2)
-        for method_name, col in [("Conformal", col_l), ("Quantile", col_r)]:
-            dff_seg = df_filtered[df_filtered["Method"] == method_name]
-            with col:
-                st.markdown(f"**{method_name} Coverage**")
-                fig_s = go.Figure(go.Bar(
-                    x=dff_seg["Segment_Name"].tolist(), y=dff_seg["Coverage %"].tolist(),
-                    marker_color="#4F958F", text=dff_seg["Coverage %"].apply(lambda v: f"{v:.1f}%").tolist(),
-                    textposition="outside"
-                ))
-                fig_s.add_hline(y=90, line_dash="dash", line_color="#C4645C")
-                fig_s = apply_cognify_theme(fig_s)
-                fig_s.update_layout(height=260, yaxis=dict(range=[0, 110]))
-                st.plotly_chart(fig_s, use_container_width=True)
-
-    # ─── TAB 4: Feature Importance ────────────────────────────────────────────
+        _drivers(r)
     with t4:
-        st.markdown(section_header("Global Feature Gain Importances"), unsafe_allow_html=True)
-        try:
-            fi = load_feature_importance()
-            top_fi = fi.nlargest(15, "gain")
-            fig_fi = go.Figure(go.Bar(
-                x=top_fi["gain"].tolist(), y=top_fi["feature"].tolist(),
-                orientation="h", marker_color="#4F958F"
-            ))
-            fig_fi = apply_cognify_theme(fig_fi, "Top 15 Features by Gain")
-            fig_fi.update_layout(height=420)
-            st.plotly_chart(fig_fi, use_container_width=True)
-
-            st.markdown(insight_box(
-                "Feature importances are derived globally from the Tweedie XGBoost point forecaster. "
-                "Lagged features (rolling means) and holiday markers dominate prediction weights."
-            ), unsafe_allow_html=True)
-        except Exception:
-            st.info("Feature importance data not found.", icon=":material/info:")
+        _method(r)

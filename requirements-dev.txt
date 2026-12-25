@@ -1,0 +1,7 @@
+# Everything needed to retrain the models and run every test.
+-r requirements.txt
+xgboost>=3.3
+scipy>=1.18
+torch>=2.13
+optuna>=4.9
+pytest>=9.0

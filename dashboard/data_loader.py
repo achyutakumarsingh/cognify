@@ -1,85 +1,58 @@
-"""
-dashboard/data_loader.py
-Centralised data loader and cache for the Streamlit dashboard.
-All DataFrames and reports are loaded once and cached via st.cache_data.
-"""
+"""Cached access to the engine. Pages never touch files or recompute policies themselves."""
 from __future__ import annotations
-import json
-from pathlib import Path
+
+import numpy as np
 import pandas as pd
 import streamlit as st
 
-ROOT = Path(__file__).resolve().parent.parent   # project root
+from cognify.engine import Engine, Policy
+from cognify.insights import demo_cases, headline, one_product
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ──────────────────────────────────────────────────────────────────────────────
-def _parquet(rel: str) -> pd.DataFrame:
-    return pd.read_parquet(ROOT / rel)
-
-def _json(rel: str) -> dict:
-    with open(ROOT / rel) as f:
-        return json.load(f)
-
-def _csv(rel: str) -> pd.DataFrame:
-    return pd.read_csv(ROOT / rel)
+@st.cache_resource(show_spinner="Loading forecasts")
+def engine() -> Engine:
+    return Engine.load()
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Cached loaders
-# ──────────────────────────────────────────────────────────────────────────────
-@st.cache_data(show_spinner=False)
-def load_business_data() -> pd.DataFrame:
-    """Stage 7 enriched dataset: forecasts + risk + simulation costs."""
-    df = _parquet("outputs/simulation/stage7_business_impact_data.parquet")
-    # Ensure string types for categorical filters
-    df["item_id"]   = df["item_id"].astype(str)
-    df["store_id"]  = df["store_id"].astype(str)
-    df["cat_id"]    = df["item_id"].str.split("_").str[0]
-    df["dept_id"]   = df["item_id"].str.split("_").str[:2].str.join("_")
-    return df
+def report() -> dict:
+    return engine().report
 
-@st.cache_data(show_spinner=False)
-def load_conformal_predictions() -> pd.DataFrame:
-    """Stage 4 conformal prediction intervals."""
-    df = _parquet("outputs/predictions/conformal_predictions.parquet")
-    df["item_id"]  = df["item_id"].astype(str)
-    df["store_id"] = df["store_id"].astype(str)
-    return df
 
-@st.cache_data(show_spinner=False)
-def load_quantile_predictions() -> pd.DataFrame:
-    """Stage 4 quantile regression prediction intervals."""
-    df = _parquet("outputs/predictions/quantile_predictions.parquet")
-    df["item_id"]  = df["item_id"].astype(str)
-    df["store_id"] = df["store_id"].astype(str)
-    return df
+def numbers() -> dict:
+    return headline(report())
 
-@st.cache_data(show_spinner=False)
-def load_financial_summary() -> dict:
-    return _json("outputs/reports/stage7_financial_summary.json")
 
-@st.cache_data(show_spinner=False)
-def load_calibration_report() -> dict:
-    return _json("outputs/reports/stage5_calibration_report.json")
+@st.cache_data(show_spinner=False, max_entries=8)
+def orders(policy: Policy, stock: pd.DataFrame | None = None) -> pd.DataFrame:
+    return engine().orders(policy, stock)
 
-@st.cache_data(show_spinner=False)
-def load_segment_analysis() -> pd.DataFrame:
-    return _csv("outputs/reports/stage5_segment_analysis.csv")
 
-@st.cache_data(show_spinner=False)
-def load_sensitivity_summary() -> dict:
-    return _json("outputs/reports/stage7_sensitivity_summary.json")
+@st.cache_data(show_spinner=False, max_entries=16)
+def within_budget(policy: Policy, stock: pd.DataFrame | None, budget: float) -> tuple[pd.DataFrame, float, float]:
+    """Orders cut to the budget, the in-stock target they reach, and the sales still at risk."""
+    cut, level = engine().within_budget(orders(policy, stock), policy, budget)
+    return cut, level, engine().still_at_risk(cut, policy)
 
-@st.cache_data(show_spinner=False)
-def load_stage3_evaluation() -> dict:
-    return _json("outputs/reports/stage3_evaluation_report.json")
 
-@st.cache_data(show_spinner=False)
-def load_feature_importance() -> pd.DataFrame:
-    return _csv("outputs/reports/feature_importance.csv")
+@st.cache_data(show_spinner=False, max_entries=4)
+def budget_curve(policy: Policy, stock: pd.DataFrame | None) -> pd.DataFrame:
+    full = float(orders(policy, stock).order_value.sum())
+    spend = np.linspace(0, full, 21)
+    return pd.DataFrame({"spend": spend, "at_risk": [within_budget(policy, stock, b)[2] for b in spend]})
 
-@st.cache_data(show_spinner=False)
-def load_classification_report() -> dict:
-    return _json("outputs/reports/stage6_classification_report.json")
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def compare(policy: Policy, shift: float = 0.0) -> dict:
+    return engine().compare(policy, ("cognify", "textbook"), shift)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def frontier(policy: Policy, shift: float = 0.0) -> pd.DataFrame:
+    return engine().frontier(policy, shift=shift)
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def landing_data(policy: Policy) -> dict:
+    demo, today = demo_cases(engine(), policy), orders(policy)
+    return dict(demo=demo, product=one_product(engine(), policy, demo["cases"][0]["series"], today),
+                open_orders=int((today.order_units > 0).sum()))

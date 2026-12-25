@@ -1,7 +1,8 @@
 [theme]
-primaryColor = "#4F958F"
+primaryColor = "#1FA396"
 backgroundColor = "#0A0A0C"
 secondaryBackgroundColor = "#131417"
 textColor = "#EBECEE"
-font = "sans serif"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 base = "dark"
+headingFont = "Archivo:https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..700&display=swap"

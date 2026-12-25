@@ -1,318 +1,236 @@
-"""
-dashboard/pages/p2_risk_operations.py
-Page 2 – Risk & Operations
-"""
+"""Orders: review, adjust, approve and export."""
 from __future__ import annotations
-import streamlit as st
+
+from dataclasses import replace
+
+import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
-from dashboard.components.ui import section_header, kpi_card, insight_box, risk_badge, apply_cognify_theme
-from dashboard.data_loader import load_business_data, load_classification_report
+import streamlit as st
 
-EXPLANATIONS = {
-    "Low": (
-        "This product is classified as <b style='color:var(--green-safe)'>LOW RISK</b>.<br><br>"
-        "Demand is stable and predictable. Historical volatility is low and the forecasting model "
-        "consistently achieves high accuracy. The prediction interval is narrow, indicating high confidence.<br><br>"
-        "<b>Recommendation:</b> Order the baseline predicted quantity. Standard replenishment applies. "
-        "No planner intervention required."
-    ),
-    "Medium": (
-        "This product is classified as <b style='color:var(--amber-warn)'>MEDIUM RISK</b>.<br><br>"
-        "The model detects moderate uncertainty. This may be caused by moderate demand variability, "
-        "recent price fluctuations, or elevated prediction interval width relative to the product average.<br><br>"
-        "<b>Recommendation:</b> Increase safety stock moderately to the 75th percentile of the "
-        "uncertainty interval. Monitor demand weekly and review supplier lead time."
-    ),
-    "High": (
-        "This product is classified as <b style='color:var(--red-alert)'>HIGH RISK</b>.<br><br>"
-        "The model has detected severe uncertainty. One or more of the following conditions is present: "
-        "historically volatile demand patterns, exceptionally wide prediction intervals, or large historical forecast errors.<br><br>"
-        "<b>Recommendation:</b> Increase safety stock aggressively to the 95th percentile of the "
-        "uncertainty interval. Notify supply chain planners immediately and escalate to managers for capacity review. "
-        "Increasing safety stock is estimated to reduce stockout probability by approximately <b>45–65%</b>."
-    ),
-}
+from cognify.engine import Policy
+from cognify.insights import explain_order, parse_stock, product_reasons
+from dashboard.components import charts
+from dashboard.components.ui import badge, heading, money, note, tiles, title
+from dashboard.data_loader import budget_curve, engine, orders, within_budget
 
-def render():
-    st.markdown('<div class="cog-title">Risk Dashboard</div>', unsafe_allow_html=True)
-    st.markdown('<div style="color:var(--text-muted);font-size:14px;margin-bottom:24px">Triage inventory risks, inspect product details, and approve orders.</div>', unsafe_allow_html=True)
+SORTS = {"Sales at risk": ("sales_at_risk", False), "Chance of running out": ("run_out_chance", False),
+         "Order value": ("order_value", False), "Days of cover": ("days_of_cover", True)}
+SHOWN = 100
 
-    df   = load_business_data()
-    clf  = load_classification_report()
 
-    # Create two tabs
-    tab1, tab2 = st.tabs(["Risk Triage & Action Center", "Single Product Analysis"])
+def _upload_key() -> str:
+    return f"stock_file_{st.session_state.get('stock_round', 0)}"
 
-    # ─── TAB 1: Risk Triage & Action Center ───────────────────────────────────
-    with tab1:
-        st.markdown("<br>", unsafe_allow_html=True)
 
-        # Filters
-        col_f1, col_f2, col_f3 = st.columns(3)
-        store_opts = ["All"] + sorted(df["store_id"].unique())
-        store_sel  = col_f1.selectbox("Store location", store_opts, key="ro_store")
-        cat_opts   = ["All"] + sorted(df["cat_id"].unique())
-        cat_sel    = col_f2.selectbox("Category", cat_opts, key="ro_cat")
-        level_opts = ["All", "High", "Medium", "Low"]
-        level_sel  = col_f3.selectbox("Risk level", level_opts, key="ro_level")
+def _read_upload() -> None:
+    """Runs when a file is added or removed, so the stock survives moving between pages."""
+    for k in ("stock", "stock_notes", "stock_error"):
+        st.session_state.pop(k, None)
+    file = st.session_state.get(_upload_key())
+    if file is None:
+        return
+    try:
+        df, notes = parse_stock(file.getvalue(), engine().series)
+    except ValueError as err:
+        st.session_state["stock_error"] = f"{err} Check the file against the example and upload it again."
+        return
+    st.session_state["stock_notes"] = notes
+    if df.empty:
+        st.session_state["stock_error"] = "No rows matched this portfolio, so simulated stock is still in use."
+    else:
+        st.session_state["stock"] = df
 
-        sort_by = st.selectbox("Sort Table By", ["Highest Financial Exposure", "Highest Risk Score"])
 
-        # Filter logic
-        mask = pd.Series([True] * len(df))
-        if store_sel != "All": mask &= df["store_id"] == store_sel
-        if cat_sel   != "All": mask &= df["cat_id"]   == cat_sel
-        if level_sel != "All": mask &= df["Risk_Level"] == level_sel
-        dff = df[mask].copy()
+def _stock() -> pd.DataFrame | None:
+    state = st.session_state
+    with st.expander("Use your own stock levels", expanded=any(k in state for k in ("stock", "stock_error"))):
+        st.markdown("Upload a CSV with `item_id`, `store_id`, `on_hand` and, if you have it, `on_order`. "
+                    "Products you leave out keep their simulated stock. The file stays in this session.")
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        c1.file_uploader("Stock file", type=["csv", "tsv", "txt"], key=_upload_key(), on_change=_read_upload)
+        sample = orders(Policy.default())[["item_id", "store_id", "on_hand", "on_order"]].head(50)
+        c2.download_button("Download example file", sample.to_csv(index=False), "stock_example.csv", "text/csv", width="stretch")
+        if "stock_error" in state:
+            st.error(state["stock_error"])
+        if state.get("stock_notes"):
+            st.warning("  \n".join(state["stock_notes"]))
+        if "stock" in state:
+            left, right = st.columns([3, 1], vertical_alignment="center")
+            left.success(f"Using your stock levels for {len(state['stock']):,} products.")
+            if right.button("Use simulated stock", width="stretch"):
+                for k in ("stock", "stock_notes", "stock_error"):
+                    state.pop(k, None)
+                state["stock_round"] = state.get("stock_round", 0) + 1       # a new key empties the upload box
+                st.rerun()
+    return state.get("stock")
 
-        dff["financial_exposure"] = (dff["Baseline_Total_Cost"] - dff["Proposed_Total_Cost"]).clip(lower=0)
 
-        if sort_by == "Highest Financial Exposure":
-            dff = dff.sort_values("financial_exposure", ascending=False)
+def _budget(o: pd.DataFrame, policy: Policy, stock: pd.DataFrame | None) -> tuple[pd.DataFrame, Policy]:
+    """Optional spending limit. Returns the orders and the policy they now follow."""
+    full = float(o.order_value.sum())
+    if not st.toggle("Limit today's spend", key="limit", help=f"Without a limit, today's orders come to {money(full)}. "
+                     "Orders are valued at selling price, because the data has no purchase costs."):
+        return o, policy
+    left, right = st.columns([2, 3], gap="large")
+    budget = left.number_input("Budget ($)", min_value=0, value=int(round(full / 2, -4)), step=25_000, key="budget")
+    cut, level, at_risk = within_budget(policy, stock, float(budget))
+    before = float(o.sales_at_risk.sum())
+    if budget >= full:
+        left.html(f'<p class="cog-lede">This covers every recommended order, {money(full)} in all.</p>')
+    else:
+        reach = f"Every product is ordered up to the same {level:.0%} in-stock target instead of {policy.target_level:.1%}, so each dollar " \
+                "goes where running out is likeliest." if level > 0.03 else "There is only enough for the products most certain to run out."
+        left.html(f'<p class="cog-lede">Sales at risk fall from {money(before)} to <b>{money(at_risk)}</b>. {reach}</p>')
+    right.plotly_chart(charts.budget_curve(budget_curve(policy, stock), min(budget, full), at_risk), width="stretch", config={"displayModeBar": False})
+    return cut, replace(policy, level=level)
+
+
+def _order_list(o: pd.DataFrame) -> None:
+    c = st.columns([1, 1, 1, 1.3, 1.3])
+    store = c[0].selectbox("Store", ["All"] + sorted(o.store_id.unique()), key="f_store")
+    cat = c[1].selectbox("Category", ["All"] + sorted(o.cat_id.unique()), key="f_cat")
+    risk = c[2].selectbox("Risk", ["All", "High", "Medium", "Low"], key="f_risk")
+    sort = c[3].selectbox("Sort by", list(SORTS), key="f_sort")
+    find = c[4].text_input("Product code", placeholder="FOODS_3_090", key="f_find")
+
+    d = o
+    if store != "All": d = d[d.store_id == store]
+    if cat != "All": d = d[d.cat_id == cat]
+    if risk != "All": d = d[d.risk == risk]
+    if find: d = d[d.item_id.str.contains(find.strip().upper(), regex=False)]
+    by, ascending = SORTS[sort]
+    scope = d.sort_values(by, ascending=ascending)
+    d = scope[scope.order_units > 0]
+    if d.empty:
+        note("No orders match. Clear a filter or raise the budget to see more.")
+        return
+
+    st.caption(f"{len(d):,} orders, {money(d.order_value.sum())} in total."
+               + (f" Showing the first {SHOWN}; approving all includes every one." if len(d) > SHOWN else ""))
+    view = d.head(SHOWN)
+    table = pd.DataFrame({
+        "Approve": False, "Product": view.item_id, "Store": view.store_id, "Risk": view.risk,
+        "Chance of running out": view.run_out_chance * 100, "Sales at risk": view.sales_at_risk,
+        "On hand": view.on_hand, "On order": view.on_order, "Expected demand": view.expected_demand,
+        "Order": view.order_units, "Order value": view.order_value})
+    edited = st.data_editor(
+        table, hide_index=True, width="stretch", height=430,
+        key=f"editor_{store}_{cat}_{risk}_{sort}_{find}_{st.session_state.get('editor_round', 0)}_{d.order_value.sum():.0f}",
+        disabled=[x for x in table if x not in ("Approve", "Order")],
+        column_config={
+            "Chance of running out": st.column_config.ProgressColumn(format="%.0f%%", min_value=0, max_value=100,
+                help="If you place no order today, before the next order could arrive"),
+            "Sales at risk": st.column_config.NumberColumn(format="dollar"),
+            "Expected demand": st.column_config.NumberColumn(format="%.1f"),
+            "Product": st.column_config.TextColumn(width=145),
+            "On hand": st.column_config.NumberColumn(format="localized"), "On order": st.column_config.NumberColumn(format="localized"),
+            "Order": st.column_config.NumberColumn(format="localized", min_value=0, step=1, required=True, help="Units. You can change this."),
+            "Order value": st.column_config.NumberColumn(format="dollar", help="At the recommended quantity")})
+
+    picked = edited[edited["Approve"]]
+    changed = edited[edited["Order"] != table["Order"]]
+    touched = dict(zip(zip(changed["Product"], changed["Store"]), changed["Order"]))
+    b1, b2, _ = st.columns([1.2, 1.4, 2])
+    if b1.button(f"Approve {len(picked):,} selected", type="primary", disabled=picked.empty, width="stretch"):
+        _approve(zip(picked["Product"], picked["Store"], picked["Order"]), touched)
+    if b2.button(f"Approve all {len(d):,} orders", width="stretch"):
+        # Quantities set by hand stand. Everything else on this list follows today's recommendation,
+        # so an order approved before a budget was set is cut or dropped along with the rest.
+        log, by_hand = st.session_state.get("approved", {}), st.session_state.get("by_hand", set())
+        mine = {k: log[k] for k in by_hand if k in log} | touched
+        _approve(((i, s, mine.get((i, s), q)) for i, s, q in zip(scope.item_id, scope.store_id, scope.order_units)), mine)
+
+
+def _approve(rows, by_hand) -> None:
+    """Record approvals. ``by_hand`` holds the products whose quantity the user chose."""
+    log, hand = st.session_state.setdefault("approved", {}), st.session_state.setdefault("by_hand", set())
+    for item, store, units in rows:
+        key = (item, store)
+        (hand.add if key in by_hand else hand.discard)(key)
+        if units > 0:
+            log[key] = int(round(units))
         else:
-            dff = dff.sort_values("Risk_Score", ascending=False)
-
-        # Bulk actions
-        st.markdown("##### Actions")
-        col_b1, col_b2, col_b3 = st.columns(3)
-        if col_b1.button("Approve all high-risk buffers (Demo)", use_container_width=True, type="primary", icon=":material/check:"):
-            st.toast("Pushed buffer modifications to ERP successfully.", icon=":material/bolt:")
-            st.success("Successfully synchronized inventory targets.", icon=":material/check_circle:")
-
-        csv_data = dff.to_csv(index=False)
-        with col_b2:
-            st.download_button("Export orders (CSV)", data=csv_data, file_name="cognify_po_recommendations.csv", mime="text/csv", use_container_width=True, icon=":material/download:")
-
-        if col_b3.button("Send batch to Oracle ERP (Demo)", use_container_width=True, icon=":material/cloud_upload:"):
-            st.toast("Dispatched purchase orders payload to Oracle Cloud ERP REST endpoint.", icon=":material/bolt:")
-
-        st.markdown("<br>", unsafe_allow_html=True)
-        st.markdown(section_header("High-Risk Exposure List"), unsafe_allow_html=True)
-        
-        n_show = st.slider("Display Limit", 10, 100, 20, 5)
-        top_risk_skus = dff.head(n_show)
-
-        for _, row in top_risk_skus.iterrows():
-            exposure = row["financial_exposure"]
-            prob = row["Risk_Score"] / 100.0  # Approx probability mapping for demo
-            days_to_stockout = max(1, int(15 - (prob * 10))) # Simulated days
-            
-            border_color = '#C4645C' if row.Risk_Level == 'High' else ('#C99A52' if row.Risk_Level == 'Medium' else '#5FA888')
-            
-            card_html = (
-                f'<div style="background:var(--surface-1);border:1px solid var(--border);border-left:4px solid {border_color};border-radius:12px;padding:18px 24px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;">'
-                f'<div>'
-                f'<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">'
-                f'<span style="font-weight:600;color:var(--text-primary);font-size:15px;">{row.item_id} @ {row.store_id}</span>'
-                f'{risk_badge(row.Risk_Level)}'
-                f'</div>'
-                f'<div style="font-size:13px;color:var(--text-secondary);">Estimated {days_to_stockout} days to stockout &middot; Risk Score: <strong style="color:{border_color};">{row.Risk_Score:.0f}/100</strong></div>'
-                f'</div>'
-                f'<div style="text-align:right;">'
-                f'<div style="font-size:22px;font-weight:600;color:{border_color};">${exposure:,.0f}</div>'
-                f'<div style="font-size:12px;color:var(--text-muted);">potential exposure</div>'
-                f'</div>'
-                f'</div>'
-            )
-            st.markdown(card_html, unsafe_allow_html=True)
+            log.pop(key, None)
+    st.session_state["editor_round"] = st.session_state.get("editor_round", 0) + 1
+    st.rerun()
 
 
+def _approved(o: pd.DataFrame) -> None:
+    log = st.session_state.get("approved", {})
+    heading("Approved orders")
+    if not log:
+        note("Nothing approved yet. Tick orders above, then approve them to build an order file.")
+        return
+    price = o.set_index(["item_id", "store_id"]).price
+    out = pd.DataFrame([(i, s, u) for (i, s), u in log.items()], columns=["item_id", "store_id", "order_units"])
+    out["unit_price"] = price.reindex(pd.MultiIndex.from_frame(out[["item_id", "store_id"]])).to_numpy()
+    out["order_value"] = (out.order_units * out.unit_price).round(2)
+    st.caption(f"{len(out):,} orders, {out.order_units.sum():,} units, {money(out.order_value.sum())}. "
+               "Kept in this session only, so download the file before you leave.")
+    over = float(out.order_value.sum()) - st.session_state["budget"] if st.session_state.get("limit") else 0
+    if over >= 1:
+        note(f"These come to <b>{money(over)} over today's budget</b>. Approve the whole list again to bring them in line, or clear them and start over.")
+    st.dataframe(out, hide_index=True, width="stretch", height=min(38 + 35 * len(out), 250), column_config={
+        "item_id": "Product", "store_id": "Store", "order_units": "Units",
+        "unit_price": st.column_config.NumberColumn("Unit price", format="dollar"),
+        "order_value": st.column_config.NumberColumn("Value", format="dollar")})
+    b1, b2, _ = st.columns([1.3, 1, 2])
+    b1.download_button("Download order file (CSV)", out.to_csv(index=False), "cognify_orders.csv", "text/csv", type="primary", width="stretch")
+    if b2.button("Clear approved", width="stretch"):
+        st.session_state["approved"], st.session_state["by_hand"] = {}, set()
+        st.rerun()
 
-    # ─── TAB 2: Single Product Analysis ───────────────────────────────────────
-    with tab2:
-        col_s1, col_s2 = st.columns([2, 1])
-        search_term = col_s1.text_input("Search SKU (e.g. FOODS_1_001)", placeholder="Enter SKU ID...", key="ro_sku_search")
-        store_opts_single = sorted(df["store_id"].unique())
-        store_sel_single = col_s2.selectbox("Store", store_opts_single, key="ro_store_single")
 
-        if search_term:
-            mask_single = df["item_id"].str.contains(search_term.strip().upper(), case=False)
-            mask_single &= df["store_id"] == store_sel_single
-            df_single = df[mask_single]
+def _product(o: pd.DataFrame, policy: Policy) -> None:
+    e, now = engine(), len(engine().origins) - 1
+    c1, c2 = st.columns(2)
+    store = c1.selectbox("Store", sorted(o.store_id.unique()), key="p_store")
+    here = o[o.store_id == store].sort_values("sales_at_risk", ascending=False)
+    item = c2.selectbox("Product, highest sales at risk first", here.item_id, key="p_item")
+    row = here[here.item_id == item].iloc[0]
+    i = int(row.name)
+
+    st.html(f'<h2 class="cog-title" style="font-size:20px;margin-top:10px">{item} in {store} &nbsp; {badge(row.risk)}</h2>')
+    tiles([
+        ("Order today", f"{row.order_units:,.0f} units", f"{money(row.order_value)} at ${row.price:,.2f} each"),
+        ("Chance of running out", f"{row.run_out_chance:.0%}", "if you skip this order"),
+        ("Sales at risk", f"${row.sales_at_risk:,.2f}", f"expected loss over {policy.window} days"),
+        ("On hand", f"{row.on_hand:,.0f} units", f"{row.on_order:,.0f} more on order, {row.stock_source} stock"),
+    ])
+    left, right = st.columns([3, 2], gap="large")
+    days = np.arange(1, 29)
+    band = e.running_demand(now, i, (0.1, 0.5, 0.9))
+    position = row.on_hand + row.on_order
+    with left:
+        heading("Will the stock last?", "Demand adds up from tomorrow. Stock runs out where demand crosses it.")
+        st.plotly_chart(charts.run_down(days, dict(lo=band[0.1], mid=band[0.5], hi=band[0.9]), position, position + row.order_units,
+                                        policy.lead, policy.window), width="stretch", config={"displayModeBar": False})
+    with right:
+        heading("Why this order")
+        st.html('<ul class="cog-why">' + "".join(f"<li>{t}</li>" for t in explain_order(row, policy)) + "</ul>")
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        heading("Recent sales and the forecast")
+        past = e.last_date - np.arange(83, -1, -1).astype("timedelta64[D]")
+        st.plotly_chart(charts.history(past, e.sales[i, -84:], e.last_date + days.astype("timedelta64[D]"), e.path[now, i]),
+                        width="stretch", config={"displayModeBar": False})
+    with right:
+        heading("What moves this forecast", "How far each reason pushes it from the product's recent average, in the tree model.")
+        names, effects = product_reasons(e, i)
+        if names:
+            st.plotly_chart(charts.reasons(names, effects), width="stretch", config={"displayModeBar": False})
         else:
-            df_single = df[df["store_id"] == store_sel_single]
-            first_item = df_single["item_id"].iloc[0] if len(df_single) > 0 else None
-            if first_item:
-                df_single = df_single[df_single["item_id"] == first_item]
+            note("Nothing unusual: the forecast stays close to the recent average.")
 
-        if df_single.empty:
-            st.warning("No matching products found. Try searching for FOODS_1_001.", icon=":material/search_off:")
-        else:
-            unique_items = df_single["item_id"].unique()
-            if len(unique_items) > 1:
-                sel_item = st.selectbox("Multiple SKUs matched. Pick one:", sorted(unique_items))
-                df_single = df_single[df_single["item_id"] == sel_item]
-            else:
-                sel_item = unique_items[0]
 
-            df_single = df_single.reset_index(drop=True)
-
-            risk_level_s = df_single["Risk_Level"].mode()[0]
-            risk_score_s = df_single["Risk_Score"].mean()
-            root_cause_s = df_single["Root_Cause"].mode()[0]
-            action_s     = df_single["Recommended_Action"].mode()[0]
-            intervention_s = df_single["Intervention"].mode()[0]
-            avg_savings = (df_single['Baseline_Total_Cost'] - df_single['Proposed_Total_Cost']).mean()
-
-            # Purchase Order Card UI (Decision Engine)
-            urgency = "URGENT" if risk_level_s == "High" else risk_level_s
-            
-            st.markdown(section_header("Recommended Actions"), unsafe_allow_html=True)
-            
-            st.markdown(f"""
-<div style="
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 24px 28px;
-  margin-bottom: 24px;
-">
-  <!-- Header row -->
-  <div style="display:flex;justify-content:space-between;
-    align-items:flex-start;margin-bottom:16px">
-    <div>
-      <div style="font-size:18px;font-weight:600;color:var(--text-primary)">
-        {sel_item}
-      </div>
-      <div style="font-size:13px;color:var(--text-muted);margin-top:2px">
-        Store: {store_sel_single} | {root_cause_s}
-      </div>
-    </div>
-    {risk_badge(urgency)}
-  </div>
-  
-  <!-- Decision row -->
-  <div style="
-    background: var(--surface-2);
-    border-radius: 10px;
-    padding: 16px 20px;
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 16px;
-  ">
-    <div>
-      <div style="font-size:11px;color:var(--text-muted);
-        text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Order qty</div>
-      <div style="font-size:22px;font-weight:600;color:var(--cognify-blue-light)">
-        {df_single['Recommended_Stock_Level'].mean():.0f}
-      </div>
-      <div style="font-size:12px;color:var(--text-muted)">units</div>
-    </div>
-    <div>
-      <div style="font-size:11px;color:var(--text-muted);
-        text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Order by</div>
-      <div style="font-size:22px;font-weight:600;color:var(--text-primary)">
-        Today
-      </div>
-      <div style="font-size:12px;color:var(--text-muted)">deadline</div>
-    </div>
-    <div>
-      <div style="font-size:11px;color:var(--text-muted);
-        text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Risk Score</div>
-      <div style="font-size:22px;font-weight:600;color:var(--amber-warn)">
-        {risk_score_s:.0f}/100
-      </div>
-      <div style="font-size:12px;color:var(--text-muted)">AI confidence</div>
-    </div>
-    <div>
-      <div style="font-size:11px;color:var(--text-muted);
-        text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Cost of delay</div>
-      <div style="font-size:22px;font-weight:600;color:var(--red-alert)">
-        ${avg_savings:,.0f}
-      </div>
-      <div style="font-size:12px;color:var(--text-muted)">if not ordered today</div>
-    </div>
-  </div>
-</div>
-""", unsafe_allow_html=True)
-
-            # Simulated Actions
-            col_a1, col_a2, col_a3 = st.columns(3)
-            if col_a1.button("Approve PO recommendation", use_container_width=True, key="btn_ap_po", type="primary", icon=":material/check:"):
-                st.toast(f"Safety stock for {sel_item} approved at {df_single['Recommended_Stock_Level'].mean():.1f} units.", icon=":material/bolt:")
-            if col_a2.button("Send PO to ERP", use_container_width=True, key="btn_send_po", icon=":material/send:"):
-                st.toast(f"Pushed purchase order for {sel_item} to SAP API successfully.", icon=":material/bolt:")
-            if col_a3.button("Export PDF report", use_container_width=True, key="btn_pdf_po", icon=":material/description:"):
-                st.toast(f"Generated PDF risk profile report for {sel_item}.", icon=":material/save:")
-
-            st.markdown("<br>", unsafe_allow_html=True)
-
-            # Plotly Chart
-            st.markdown("#### Demand, Uncertainty Intervals & Inventory Level")
-            x = list(range(len(df_single)))
-            fig = go.Figure()
-            
-            # Forecast Line
-            fig.add_trace(go.Scatter(x=x, y=df_single["point"].tolist(), mode="lines",
-                                     name="Forecast", line=dict(color="#4F958F", width=2.5, dash="solid")))
-
-            # Actuals Line
-            fig.add_trace(go.Scatter(x=x, y=df_single["actual"].tolist(), mode="lines",
-                                     name="Actuals", line=dict(color="#EBECEE", width=1.5)))
-
-            # Prediction Interval (Opacity, not solid)
-            fig.add_trace(go.Scatter(x=x, y=df_single["upper_sym"].tolist(), mode="lines",
-                                     name="90% interval (Upper)", line=dict(color="rgba(79,149,143,0.0)", width=0)))
-            fig.add_trace(go.Scatter(x=x, y=df_single["lower_sym"].tolist(), mode="lines",
-                                     fill="tonexty", fillcolor="rgba(79,149,143,0.12)",
-                                     name="90% interval", line=dict(color="rgba(79,149,143,0.3)", width=0.5)))
-
-            # Reorder point / Safety stock / Current stock lines
-            recommended_qty = df_single["Recommended_Stock_Level"].mean()
-            current_qty = df_single["actual"].mean() * 0.8 # Synthetic current stock proxy
-
-            fig.add_hline(
-                y=recommended_qty,
-                line_dash="dot",
-                line_color="#5FA888",
-                annotation_text="Safety stock",
-                annotation_position="right",
-                annotation_font_color="#5FA888"
-            )
-            fig.add_hline(
-                y=current_qty,
-                line_color="#C4645C",
-                line_width=1.5,
-                annotation_text=f"Current stock proxy",
-                annotation_position="left",
-                annotation_font_color="#C4645C"
-            )
-
-            fig = apply_cognify_theme(fig, "Demand vs Inventory Projections")
-            fig.update_layout(height=380)
-            st.plotly_chart(fig, use_container_width=True)
-
-            # Explainability & Components
-            st.markdown("---")
-            col_x1, col_x2 = st.columns(2)
-            with col_x1:
-                st.markdown("#### Plain-English Business Analysis")
-                st.markdown(insight_box(EXPLANATIONS.get(risk_level_s, "")), unsafe_allow_html=True)
-
-            with col_x2:
-                st.markdown("#### Risk Contribution Components")
-                st.caption("Each component contributes to the overall risk score (0 = no concern, 1 = maximum concern).")
-                comp_cols = ["comp_width", "comp_error", "comp_volat", "comp_calib"]
-                comp_labels = ["Interval Width", "Forecast Inaccuracy", "Demand Volatility", "Calibration Quality"]
-                
-                if all(c in df_single.columns for c in comp_cols):
-                    comp_vals = [df_single[c].mean() for c in comp_cols]
-                    for lbl, val in zip(comp_labels, comp_vals):
-                        pct = int(val * 100)
-                        colour = "var(--green-safe)" if pct < 40 else "var(--amber-warn)" if pct < 70 else "var(--red-alert)"
-                        st.markdown(
-f"""<div style="margin:8px 0">
-  <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-    <span style="color:var(--text-secondary);font-size:13px">{lbl}</span>
-    <span style="color:{colour};font-weight:600;font-size:13px">{pct}%</span>
-  </div>
-  <div style="background:var(--surface-2);border-radius:4px;height:8px">
-    <div style="width:{pct}%;background:{colour};height:100%;border-radius:4px"></div>
-  </div>
-</div>""",
-                            unsafe_allow_html=True,
-                        )
-                else:
-                    st.info("Component-level breakdown not available.", icon=":material/info:")
+def render() -> None:
+    policy = Policy.default()
+    title("Orders", f"Recommended for today. Each one covers demand for {policy.window} days, until the order after it can arrive.")
+    stock = _stock()
+    o, policy = _budget(orders(policy, stock), policy, stock)
+    t1, t2 = st.tabs(["Order list", "One product"])
+    with t1:
+        _order_list(o)
+        _approved(o)
+    with t2:
+        _product(o, policy)
