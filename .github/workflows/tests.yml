@@ -34,3 +34,23 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests/test_app.py
+
+  # Streamlit Community Cloud redeploys on every push to main. This records on GitHub whether the live site answers.
+  live:
+    needs: [engine, dashboard]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: Production
+      url: https://cognifyaiprediction.streamlit.app/
+    steps:
+      - name: Check that the live site is up
+        run: |
+          for attempt in $(seq 20); do
+            answer=$(curl -s -m 15 "https://cognifyaiprediction.streamlit.app/~/+/_stcore/health" || true)
+            if [ "$answer" = "ok" ]; then echo "The live site is up."; exit 0; fi
+            echo "Attempt $attempt: no healthy answer yet"; sleep 10
+          done
+          echo "::error::The live site did not answer. It may be asleep: open it once, then run this job again."
+          exit 1
